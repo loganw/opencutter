@@ -1,3 +1,5 @@
+> Experimental macOS browser print-preview work is on this fork: see [browser/README.md](browser/README.md). Hardware validation is pending; general job and vinyl sending are disabled.
+
 <p align="center">
   <img src="src/opencutter/gui/icons/hicolor/scalable/apps/io.github.mortyniners.OpenCutter.svg"
        width="96" height="96" alt="OpenCutter app icon">
