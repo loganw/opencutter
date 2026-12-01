@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from opencutter.svg.importer import load_svg, transform
+from svg_import import validate, normalize
 from opencutter.job.spec import CutGroup, JobSpec, ToolSettings
 from opencutter.job.plan import build_plan
 from opencutter.job.builder import cutter_contours, chunk
@@ -32,19 +33,7 @@ def source_design(source, page_width=None):
     root = ET.fromstring(source)
     if root.tag != '{http://www.w3.org/2000/svg}svg':
         raise ValueError('Expected a standalone SVG document.')
-    allowed = {'svg', 'g', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse',
-               'title', 'desc', 'metadata'}
-    # Fail closed, including effects hidden in unused definitions. Clean export is intentional.
-    for element in root.iter():
-        tag = element.tag.split('}')[-1]
-        if tag not in allowed and not any(element is item for meta in root if meta.tag.endswith('metadata') for item in meta.iter()):
-            raise ValueError(f'{tag} is unsupported. Export plain paths without clips, masks, text, images or CSS.')
-        for key, value in element.attrib.items():
-            name = key.split('}')[-1]
-            if name in {'clip-path', 'mask', 'filter', 'style', 'href'} or name.startswith('on'):
-                raise ValueError(f'{name} is unsupported. Apply effects and remove backgrounds in your source editor, then export plain paths.')
-        if element is not root and tag == 'svg':
-            raise ValueError('Nested SVG viewports are unsupported; export plain paths.')
+    validate(root)
     w, h = root.get('width', ''), root.get('height', '')
     match_w = re.fullmatch(r'([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt|pc)', w)
     match_h = re.fullmatch(r'([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt|pc)', h)
@@ -71,27 +60,30 @@ def source_design(source, page_width=None):
         units = 'Explicit physical page width (aspect locked)'
     if not all(math.isfinite(v) and 0 < v <= 2000 for v in page):
         raise ValueError('SVG page dimensions must be positive and at most 2000 mm.')
+    notices = normalize(root)
     with tempfile.TemporaryDirectory(prefix='opencutter-svg-') as folder:
         path = Path(folder) / 'input.svg'
         path.write_bytes(ET.tostring(root))
         design = load_svg(path)
+    # SVG fills implicitly close each subpath. A pen follows that perimeter;
+    # stroked open paths retain their authored endpoints and direction.
+    for contour in design.paths:
+        if contour.fill and not contour.stroke and not contour.closed:
+            if len(contour.points) < 3:
+                raise ValueError('A filled path has no drawable area. Add a stroke to draw an open line.')
+            contour.points.append(contour.points[0])
+            contour.closed = True
     if design.warnings:
         raise ValueError(' '.join(design.warnings))
-    # A filled page-sized contour is ambiguous (background vs wanted outline). Refuse rather
-    # than silently removing it or sending it. User must remove it in the source editor.
-    for p in design.paths:
-        xs, ys = zip(*p.points)
-        if p.fill and min(xs) <= .01 and min(ys) <= .01 and max(xs) >= page[0]-.01 and max(ys) >= page[1]-.01:
-            raise ValueError('Filled full-page background detected. Remove it in the source editor before exporting.')
-    return design, page, units
+    return design, page, units, notices
 
 def prepare(body):
-    design, page, units = source_design(body.get('svg'), body.get('pageWidth'))
+    design, page, units, notices = source_design(body.get('svg'), body.get('pageWidth'))
     mode = body.get('mode', 'pen')
     if mode not in {'pen', 'vinyl'}:
         raise ValueError('Choose Pen or Vinyl.')
-    if mode == 'pen' and any(p.stroke is None for p in design.paths):
-        raise ValueError('Pen input must contain explicit strokes. Export centerlines with fill="none" and a stroke.')
+    if mode == 'pen' and any(p.fill and not p.stroke for p in design.paths):
+        notices.append('Filled shapes are drawn as outlines, without shading or centerline tracing.')
     if mode == 'vinyl' and any(not p.closed for p in design.paths):
         raise ValueError('Vinyl mode requires closed contours. Choose Pen for open centerlines.')
     mat_key = body.get('mat', '15x15')
@@ -148,7 +140,7 @@ def prepare(body):
     length = lambda lines: sum(math.dist(a, b) for line in lines for a, b in zip(line, line[1:]))
     eligible = mode == 'pen' and paths == TEST_PATHS and mat_key == '15x15' and not error
     return {'paths': paths, 'travel': travel, 'bbox': placed.bbox, 'sourceBbox': design.bbox,
-            'page': page, 'units': units, 'scale': scale, 'x': x, 'y': y,
+            'page': page, 'units': units, 'notices': notices, 'scale': scale, 'x': x, 'y': y,
             'paper': [pw, ph], 'mat': list(mat.size_mm), 'boundary': boundary,
             'closed': sum(p.closed for p in placed.paths), 'open': sum(not p.closed for p in placed.paths),
             'drawLength': length(paths), 'travelLength': length(travel), 'error': error,

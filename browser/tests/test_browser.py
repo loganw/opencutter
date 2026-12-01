@@ -78,6 +78,13 @@ def main():
         page.locator('#file').set_input_files({'name':'clipped.svg','mimeType':'image/svg+xml','buffer':bad.encode()})
         expect(page.locator('#error')).to_contain_text('clip-path')
         assert page.locator('#preview .ink').count()==0
+        # Prepared exports: wrappers/background never appear as machine paths.
+        page.locator('#file').set_input_files(str(Path(__file__).resolve().parents[1]/'fixtures/page-wrappers.svg'))
+        expect(page.locator('#stats')).to_contain_text('2 open strokes · 2 closed contours')
+        expect(page.locator('#stats')).to_contain_text('Excluded the leading filled page background')
+        expect(page.locator('#stats')).to_contain_text('Verified page clips/masks')
+        assert page.locator('#preview .ink').count()==4
+        expect(page.locator('#send')).to_be_disabled()
         page.locator('#sample').click(); expect(page.locator('#stats')).to_contain_text('2 open strokes')
         page.screenshot(path='/tmp/opencutter-browser-preview.png',full_page=True)
         page.set_viewport_size({'width':390,'height':844})
@@ -87,6 +94,6 @@ def main():
         denied=context.request.post('http://127.0.0.1:8765/preview',data='{}',headers={'Origin':'https://example.com','Content-Type':'application/json'})
         assert denied.status==403
         browser.close()
-        print('Chrome entry point passed: layout, dimensions, boundaries, clean-export gate, fake-GATT read-only connect/send, mobile width, origin checks. No hardware accessed.')
+        print('Chrome entry point passed: layout, dimensions, boundaries, prepared-export import and effect gate, fake-GATT read-only connect/send, mobile width, origin checks. No hardware accessed.')
 
 if __name__=='__main__': main()

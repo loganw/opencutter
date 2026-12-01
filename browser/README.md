@@ -6,13 +6,14 @@ A local print dialog for a prepared SVG and a Silhouette Cameo 4 Plus. No design
 tracing, account, cloud upload, USB, firmware update, or automatic hardware connection.
 GPL-3.0-or-later; the upstream license and notices remain intact.
 Fork additions dated 2026-11-30: browser preview and guarded pen-test workflow.
+Importer compatibility additions dated 2026-12-01: validated page wrappers and outline paths.
 
 **Current milestone:** offline layout is working; direct Web Bluetooth discovery/status and
 one tightly bounded pen test are implemented but **not tested against the real Cameo**.
 General pen jobs and vinyl sending are deliberately disabled until scale, origin, tool lift,
 and physical cancel/disconnect behavior have been measured on this machine. This is not yet
-a general-purpose working cutter driver. The machine was in use, so no Bluetooth discovery,
-status query, initialization, or motion was performed during development.
+a general-purpose working cutter driver. A browser connection was attempted, but no successful
+real-device status exchange or physical motion has been verified.
 
 ## Run on macOS
 
@@ -46,9 +47,9 @@ These Plus limits/origin have not been measured on this hardware.
 - `mm`, `cm`, `in`, `pt`, `pc` document dimensions preserve original scale. For unitless/px or
   viewBox-only documents, explicitly enter **SVG page width in mm**. For example, a unitless
   110 × 70 viewBox is 110 × 70 mm only after choosing page width 110 mm.
-- Pen mode requires explicit strokes and preserves open centerlines, direction, order, and one
-  pass. Filled contours are not expanded or traced. A stencil/outlined font remains outlines;
-  the app cannot reconstruct centerlines.
+- Pen mode preserves authored open strokes, direction, order, and one pass. Filled shapes
+  become perimeter outlines, including implicit closing edges; they are not shaded or traced.
+  An outlined stroke remains an outline; the app cannot reconstruct its centerline.
 - Vinyl is an explicitly selected **preview-only** mode. It requires closed contours and shows
   upstream blade overlap. Its provisional manual-blade settings are not validated materials
   presets. Cutting will need a separate, user-started scrap test before send can be enabled.
@@ -61,19 +62,21 @@ These Plus limits/origin have not been measured on this hardware.
   tolerance. Invalid previews cannot produce send steps. Preview changes clear confirmation;
   in-flight stale preview responses cannot re-enable Send.
 
-### Clean-export fallback
+### Export compatibility
 
-Clips, masks, filters, CSS/style attributes, nested viewports, use/symbol references, text,
-images and unsupported elements are rejected. They are **never silently discarded**. This
-includes a full-viewBox clip and an opaque white full-viewBox mask, even when their geometry
-would appear unaffected. A filled full-page background is rejected rather than cut or silently
-removed. Pen fill-only geometry is also rejected.
+Full-viewBox rectangular clips and opaque white rectangular masks are accepted **only after
+checking that all visible curves and their stroke envelopes stay inside**. Definitions never
+become toolpaths. A leading opaque, filled page rectangle with no stroke is excluded as a
+background. The preview reports both actions. Paint attributes and supported inline
+presentation styles are inherited through groups; invisible shapes are omitted.
 
-In the source editor, remove background artwork, apply clips/masks to geometry (or remove them
-only after checking all geometry including the stroke lies inside), convert text/instances to
-paths, and export plain paths with explicit paint attributes. Re-open the result and compare
-open/closed counts and dimensions. This dialog performs no SVG editing or tracing. Use only
-synthetic fixtures in the public repository; user artwork stays local.
+The importer does not perform arbitrary clipping or mask compositing. Partial/nonrectangular
+clips, masks that hide or fade artwork, transformed effects, filters, dashed strokes, paint
+servers, nested viewports, use/symbol references, text and images require a plain-path export.
+It fails closed rather than revealing hidden geometry. For these cases, apply the effect in
+the source editor and convert text/instances to paths. Compare the preview's open/closed counts
+and dimensions before use. The public regression fixtures are synthetic; user artwork stays
+local.
 
 ## First hardware session — user operated
 
@@ -158,8 +161,10 @@ node --test browser/tests/bluetooth.test.js
 .venv/bin/python browser/tests/test_browser.py
 ```
 
-Development verification: 349 Python tests passed; 8 mocked transport tests passed; Chrome
-entry-point test passed, including SVG upload, dimensions, boundaries, unitless-size and clip
-rejection, mocked read-only connect and complete two-stroke send, mobile width, and Origin
-rejection. No real device discovery/status, physical motion, 20 mm measurement, origin alignment,
+Development verification: 363 Python tests passed; 8 mocked transport tests passed; Chrome
+entry-point test passed, including prepared SVG upload, verified page wrappers, background
+exclusion, filled outlines, dimensions, boundaries, unitless-size and effect rejection, mocked
+read-only connect and complete two-stroke send, mobile width, and Origin rejection. Two private
+SVG exports were also checked locally through Chrome upload: 57 closed contours and 25 open
+strokes, respectively. They are not included in this repository. No real device discovery/status, physical motion, 20 mm measurement, origin alignment,
 pen lift, Bluetooth MTU behavior or physical cancellation/disconnect has been verified.

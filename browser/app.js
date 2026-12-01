@@ -26,7 +26,7 @@ function render(p) {
     for (const points of paths) svg.append(svgNode('polyline',{points:points.map(p => p.join(',')).join(' '),class:cls}));
   // Frame the paper plus origin for useful detail, while still showing nearby mat context.
   svg.setAttribute('viewBox', `-8 -8 ${Math.max(p.paper[0]+16, 40)} ${Math.max(p.paper[1]+16, 40)}`);
-  $('stats').textContent = `${p.open} open strokes · ${p.closed} closed contours · ${p.drawLength.toFixed(2)} mm ink/cut · ${p.travelLength.toFixed(2)} mm tool-up travel. SVG page ${p.page.map(n=>n.toFixed(2)).join(' × ')} mm; ink ${p.bbox.slice(2).map(n=>n.toFixed(2)).join(' × ')} mm. ${p.units}. Paths rounded to 0.05 mm; curve tolerance 0.05 mm at original size. Vinyl includes blade overlap.`;
+  $('stats').textContent = `${p.open} open strokes · ${p.closed} closed contours · ${p.drawLength.toFixed(2)} mm ink/cut · ${p.travelLength.toFixed(2)} mm tool-up travel. SVG page ${p.page.map(n=>n.toFixed(2)).join(' × ')} mm; ink ${p.bbox.slice(2).map(n=>n.toFixed(2)).join(' × ')} mm. ${p.units}. Paths rounded to 0.05 mm; curve tolerance 0.05 mm at original size. Vinyl includes blade overlap. ${(p.notices || []).join(" ")}`;
 }
 async function preview(action = 'place', original = false) {
   if (!source || device.running) return;

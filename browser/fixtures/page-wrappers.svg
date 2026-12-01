@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="70" viewBox="0 0 110 70" fill="none">
+  <g clip-path="url(#page)">
+    <path d="M110 0H0V70H110V0Z" fill="black"/>
+    <mask id="white" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="110" height="70">
+      <path d="M110 0H0V70H110V0Z" fill="white"/>
+    </mask>
+    <g mask="url(#white)">
+      <path d="M10 10H30M70 50H90" stroke="white"/>
+      <path d="M40 20H50V30H40Z" fill="white"/>
+      <circle cx="65" cy="30" r="4" fill="white"/>
+    </g>
+  </g>
+  <defs><clipPath id="page"><rect width="110" height="70" fill="white"/></clipPath></defs>
+</svg>
