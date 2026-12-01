@@ -17,7 +17,7 @@ real-device status exchange or physical motion has been verified.
 
 ## Run on macOS
 
-From this repository (Python 3.12+ and Chrome):
+From this repository (Python 3.12 or 3.13 and Chrome):
 
 ```sh
 python3 -m venv .venv
@@ -80,18 +80,25 @@ These Plus limits/origin have not been measured on this hardware.
   tool position; the label shows movement number and path number. Previous/Next step through
   movement boundaries; Show all restores the full preview. Progress measures distance, not
   estimated time, and excludes machine setup/mat feeding. This never sends commands.
-- **Reduce pen-up travel:** optional nearest-endpoint ordering for pen jobs, including reversal
-  of open strokes. Closed contours retain their seam and direction. Drawn geometry is unchanged.
-  The preview and job builder use the same reordered paths. Travel totals include origin and
-  return; a candidate is accepted only if its quantized travel is shorter than source order.
-  This is a heuristic, not a guarantee of the shortest route. Before/after distance and savings
-  are shown. Uncheck to restore source order. Up to 2,000 paths are supported.
+- **Reduce pen-up travel:** the nearest-endpoint route is refined with **vpype 1.15.0 2-opt**.
+  Original order, greedy order and vpype order are compared by complete quantized travel,
+  including origin and return. Only a shorter route is accepted. Open strokes can reverse;
+  closed contours retain their authored seam and direction. Every path and point is preserved.
+  The preview and job builder share the selected order. Before/after savings and the extra
+  vpype saving are shown. Uncheck to restore source order. This is a heuristic, not an optimality
+  guarantee; repeatedly toggling it produces the same deterministic result.
+- vpype receives existing polylines, not the SVG. No merging, simplification, clipping or
+  network processing occurs. An isolated local worker runs at most 250 passes / 5 seconds,
+  with one worker active at a time, for up to 2,000 paths. On timeout, overload or failure the
+  best previous route remains, with a visible notice. Only eight successful route permutations
+  are cached in process memory. Obsolete preview responses cannot replace newer selections.
 - Optimization is disabled for vinyl, preserving cutting order. The fixed hardware test requires
   source order with optimization off. Any route change clears the loaded-tool confirmation;
   general sending remains gated on physical validation. Display controls never alter send data.
 
 See [the optimizer comparison](OPTIMIZATION.md) for vpype/AxiDraw/svgsort/Plottter research
-and the isolated vpype 2-opt benchmark. The application still uses its existing greedy router.
+and the isolated vpype 2-opt benchmark. vpype is a pinned dependency; its MIT license and
+bundled notices are preserved in [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ### Export compatibility
 
@@ -183,7 +190,7 @@ plausible; the actual Plus/1.20 compatibility still requires the deferred read-o
 
 ```sh
 .venv/bin/pip install -r browser/requirements-test.txt
-PYTHONPATH=src .venv/bin/python -m pytest browser/tests/test_preview.py \
+PYTHONPATH=src .venv/bin/python -m pytest browser/tests/test_preview.py browser/tests/test_routing.py \
   tests/test_svg_importer.py tests/test_svg_flatten.py tests/test_svg_transform.py \
   tests/test_job_builder.py tests/test_job_plan.py tests/test_job_validate.py \
   tests/test_machines_cameo4_plus_pro.py -q
@@ -192,7 +199,7 @@ node --test browser/tests/*.test.js
 .venv/bin/python browser/tests/test_browser.py
 ```
 
-Development verification: 367 Python tests passed; 8 mocked transport tests and 3 sequence tests passed; Chrome
+Development verification: 378 Python tests passed; 8 mocked transport tests and 3 sequence tests passed; Chrome
 entry-point test passed, including prepared SVG upload, verified page wrappers, background
 exclusion, filled outlines, dimensions, boundaries, unitless-size and effect rejection, mocked
 read-only connect and complete two-stroke send, mobile width, and Origin rejection. Three private

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from opencutter.svg.importer import load_svg, transform
 from svg_import import validate, normalize
-from routing import nearest_route, travel_length
+from routing import nearest_route, travel_length, refine_with_vpype
 from opencutter.job.spec import CutGroup, JobSpec, ToolSettings
 from opencutter.job.plan import build_plan
 from opencutter.job.builder import cutter_contours, chunk
@@ -137,20 +137,32 @@ def prepare(body):
     routed_points = original_points
     optimize = body.get('optimize') is True
     applied = False
+    method, refinement = 'source', 'off'
+    greedy_length = before
     if optimize and mode == 'pen':
         if len(original_points) > 2000:
+            refinement = 'skipped'
             notices.append('Travel optimization supports up to 2,000 paths; kept source order.')
         else:
             route = nearest_route(original_points)
             candidate = [list(reversed(original_points[i])) if reverse else original_points[i] for i,reverse in route]
             candidate_paths = machine_paths(candidate)
             if travel_length(candidate_paths) < before - 1e-9:
-                routed_points, paths, applied = candidate, candidate_paths, True
+                routed_points, paths, applied, method = candidate, candidate_paths, True, 'nearest'
+            greedy_length = travel_length(paths)
+            candidate, refinement, warning = refine_with_vpype(routed_points, paths)
+            if warning:
+                notices.append(warning)
+            candidate_paths = machine_paths(candidate)
+            if travel_length(candidate_paths) < greedy_length - 1e-9:
+                routed_points, paths, applied, method = candidate, candidate_paths, True, 'vpype'
     elif optimize:
         notices.append('Travel optimization is currently available for pen jobs only; kept cut order.')
     after = travel_length(paths)
     optimization = {'enabled': optimize and mode == 'pen', 'applied': applied,
                     'before': before, 'after': after, 'saved': before-after,
+                    'method': method, 'refinement': refinement,
+                    'greedy': greedy_length, 'refinementSaved': greedy_length-after,
                     'percent': (before-after)*100/before if before else 0}
     group = CutGroup(settings, routed_points)
     spec = JobSpec(mat_key, (0, 0, pw, ph), [group], preview_outline=False, machine=PROFILE.id)

@@ -63,13 +63,15 @@ function render(p) {
   timeline = sequence(p); $('timeline').max = timeline.total; $('timeline').value = timeline.total;
   drawPreview(p);
   const opt = p.optimization;
-  $('optimization').textContent = opt.enabled ? `${opt.before.toFixed(1)} → ${opt.after.toFixed(1)} mm travel · saved ${opt.saved.toFixed(1)} mm (${opt.percent.toFixed(1)}%). ${opt.applied ? 'Reduced travel order.' : 'Kept source order.'}` : 'Source order';
+  const refinement = opt.refinement === 'complete' ? (opt.method === 'vpype' ? `vpype 2-opt saved a further ${opt.refinementSaved.toFixed(1)} mm.` : 'vpype 2-opt checked; retained the shorter route.') : 'vpype refinement incomplete; see the note below.';
+  $('optimization').textContent = opt.enabled ? `${opt.before.toFixed(1)} → ${opt.after.toFixed(1)} mm travel · saved ${opt.saved.toFixed(1)} mm (${opt.percent.toFixed(1)}%). ${opt.applied ? 'Reduced travel order.' : 'Kept source order.'} ${refinement}` : 'Source order';
   $('stats').textContent = `${p.open} open strokes · ${p.closed} closed contours · ${p.drawLength.toFixed(2)} mm ink/cut · ${p.travelLength.toFixed(2)} mm tool-up travel. SVG page ${p.page.map(n=>n.toFixed(2)).join(' × ')} mm; ink ${p.bbox.slice(2).map(n=>n.toFixed(2)).join(' × ')} mm. ${p.units}. Paths rounded to 0.05 mm; curve tolerance 0.05 mm at original size. Vinyl includes blade overlap. ${(p.notices || []).join(" ")}`;
 }
 async function preview(action = 'place', original = false) {
   if (!source || device.running) return;
   const requestVersion = ++version; invalidate(); loading = true; controls();
   $('error').textContent = '';
+  if ($('optimize').checked) $('optimization').textContent='Optimizing travel with vpype…';
   try {
     const body = {svg: source, scale, action, autoPaper, optimize:$('optimize').checked};
     for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) body[id] = $(id).value;

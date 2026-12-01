@@ -1,8 +1,10 @@
 # Plotter routing options
 
-Recommendation: evaluate **vpype 1.15.0 `linesort --two-opt`** as an additional candidate
-route after the current greedy pass. Feed it the existing validated polylines; retain our
-importer, physical scale, machine quantization, bounds checks and send gates.
+**Implemented:** vpype 1.15.0 `linesort --two-opt` is an additional candidate route after
+the greedy pass. Existing validated polylines are used; the importer, physical scale, machine
+quantization, bounds checks and send gates remain in place. The candidate is accepted only
+when full-job travel improves; closed direction is restored. The benchmark below records
+the experiment that informed this integration.
 
 | Project | Relevant capability | Fit for this fork |
 | --- | --- | --- |
@@ -13,7 +15,8 @@ importer, physical scale, machine quantization, bounds checks and send gates.
 
 ## Local experiment
 
-vpype 1.15.0 was installed in an isolated temporary environment, not the application venv.
+For the initial experiment, vpype 1.15.0 was installed in an isolated temporary environment.
+It is now also a pinned application dependency.
 The current optimized, quantized paths from three private exports were passed to
 `vpype_cli.execute('linesort --two-opt --passes 250', document)`. No SVG re-import, merging,
 simplification, device driver, or external artwork upload was involved.
@@ -40,7 +43,8 @@ for these small inputs; this is not a large-job benchmark. Private artwork is no
 - Apply bounded passes and cancellation for large jobs; test deterministic results and no
   worsening against the existing route. Preview and job generation must share the chosen order.
 - Preserve MIT copyright/license notices if vendoring code. No third-party routing code has
-  been copied and no new optimization dependency is part of the application yet.
+  been copied; vpype is installed as a pinned dependency, with its notices retained in
+  `THIRD_PARTY_NOTICES.md`. The fork remains GPL-3.0-or-later.
 
 Sources: [linesort documentation](https://vpype.readthedocs.io/en/stable/reference.html#linesort),
 [implementation](https://github.com/abey79/vpype/blob/master/vpype_cli/operations.py),
