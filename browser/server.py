@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.trusted():
             return self.reply(403, b'{}')
-        names = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
+        names = {'/LICENSE': ('../LICENSE', 'text/plain; charset=utf-8'), '/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
                  '/bluetooth.js': ('bluetooth.js', 'text/javascript'), '/style.css': ('style.css', 'text/css'),
                  '/fixtures/travel.svg': ('fixtures/travel.svg', 'image/svg+xml'),
                  '/fixtures/vinyl.svg': ('fixtures/vinyl.svg', 'image/svg+xml')}

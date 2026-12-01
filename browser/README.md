@@ -5,6 +5,7 @@ See the [fork overview](../README.md) for project scope, branch layout and upstr
 A local print dialog for a prepared SVG and a Silhouette Cameo 4 Plus. No design editor,
 tracing, account, cloud upload, USB, firmware update, or automatic hardware connection.
 GPL-3.0-or-later; the upstream license and notices remain intact.
+Fork additions dated 2026-11-30: browser preview and guarded pen-test workflow.
 
 **Current milestone:** offline layout is working; direct Web Bluetooth discovery/status and
 one tightly bounded pen test are implemented but **not tested against the real Cameo**.
