@@ -3,7 +3,7 @@ import {CameoBluetooth} from './bluetooth.js';
 import {sequence, frame} from './simulation.js';
 const $ = id => document.getElementById(id);
 let source = '', plan = null, scale = 1, version = 0, loading = false, dirty = false, autoPaper = true;
-let timeline = null;
+let timeline = null, fileReadVersion = 0, dragDepth = 0;
 const device = new CameoBluetooth(text => { $('device').textContent = text; controls(); });
 function controls() {
   $('connect').disabled = device.running || device.connecting || device.connected;
@@ -79,8 +79,46 @@ async function preview(action = 'place', original = false) {
     $('error').textContent = error.message;
   } finally { if (requestVersion === version) {loading = false; controls();} }
 }
-async function load(text, name, imported = false) {source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
-$('file').onchange = async () => {const file = $('file').files[0]; if (!file) return; if (file.size > 2000000) {invalidate(); $('error').textContent='Choose an SVG smaller than 2 MB.'; return;} await load(await file.text(), file.name, true);};
+async function load(text, name, imported = false) {fileReadVersion++; source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
+async function importFiles(files) {
+  if (device.running) { $('error').textContent='Wait until the current test finishes before opening another SVG.'; return; }
+  const readVersion = ++fileReadVersion;
+  ++version; invalidate(); loading = false; dirty = true; controls();
+  if (files.length !== 1) { $('error').textContent='Drop one SVG at a time.'; return; }
+  const file = files[0];
+  if (!/\.svg$/i.test(file.name) && file.type !== 'image/svg+xml') { $('error').textContent='Choose an SVG file.'; return; }
+  if (file.size > 2000000) { $('error').textContent='Choose an SVG smaller than 2 MB.'; return; }
+  try {
+    const text = await file.text();
+    if (readVersion !== fileReadVersion || device.running) return;
+    await load(text, file.name, true);
+  } catch { if (readVersion === fileReadVersion) $('error').textContent='Could not read this SVG. Try opening it again.'; }
+}
+$('file').onchange = () => {const files = [...$('file').files]; $('file').value=''; if(files.length) void importFiles(files);};
+function resetDrop() {dragDepth=0; document.body.classList.remove('file-dragging');}
+const isFileDrag = event => [...(event.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragenter', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault(); dragDepth++;
+  $('dropHint').textContent=device.running ? 'Wait until the current test finishes' : 'Drop an SVG to preview';
+  document.body.classList.add('file-dragging');
+});
+window.addEventListener('dragover', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault(); event.dataTransfer.dropEffect=device.running ? 'none' : 'copy';
+});
+window.addEventListener('dragleave', event => {
+  if (!isFileDrag(event)) return;
+  if (--dragDepth<=0) resetDrop();
+});
+window.addEventListener('drop', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault(); resetDrop(); $('file').value='';
+  void importFiles([...event.dataTransfer.files]);
+});
+window.addEventListener('dragend', resetDrop);
+window.addEventListener('blur', resetDrop);
+window.addEventListener('keydown', event => {if (event.key==='Escape') resetDrop();});
 $('sample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('optimize').checked=false; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
 $('vinylSample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; $('optimize').checked=false; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
 for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if (id === 'mode' && $('mode').value !== 'pen') $('optimize').checked=false; if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};

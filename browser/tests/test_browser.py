@@ -28,6 +28,15 @@ const device={addEventListener:(name,cb)=>{device.lost=cb;},gatt:{
 Object.defineProperty(navigator,'bluetooth',{value:{requestDevice:async()=>{window.bleRequests++;return device;}}});
 '''
 
+def drop_file(page, text, name='dropped.svg', count=1, event='drop'):
+    # Native browser File/DataTransfer objects exercise the window's drop handler.
+    return page.evaluate("""({text,name,count,event}) => {
+      const transfer = new DataTransfer();
+      for(let i=0;i<count;i++) transfer.items.add(new File([text],name,{type:name.endsWith('.svg')?'image/svg+xml':'text/plain'}));
+      return document.body.dispatchEvent(new DragEvent(event,{bubbles:true,cancelable:true,dataTransfer:transfer}));
+    }""",{'text':text,'name':name,'count':count,'event':event})
+
+
 def main():
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless=True)
@@ -38,7 +47,14 @@ def main():
         page.goto('http://127.0.0.1:8765')
         expect(page.get_by_role('heading',name='Print preview')).to_be_visible()
         assert page.evaluate('window.bleRequests')==0
-        page.locator('#sample').click()
+        fixture=(Path(__file__).resolve().parents[1]/'fixtures/travel.svg').read_text()
+        assert drop_file(page,fixture,event='dragenter') is False
+        expect(page.locator('#dropHint')).to_be_visible()
+        assert drop_file(page,fixture,event='dragover') is False
+        drop_file(page,fixture,event='dragleave')
+        expect(page.locator('#dropHint')).to_be_hidden()
+        assert drop_file(page,fixture) is False  # prevent browser navigation
+        expect(page.locator('#filename')).to_have_text('dropped.svg')
         expect(page.locator('#stats')).to_contain_text('2 open strokes')
         expect(page.locator('#stats')).to_contain_text('40.00 mm ink/cut')
         expect(page.locator('#width')).to_have_value('80.000')
@@ -68,6 +84,18 @@ def main():
         page.locator('#optimize').uncheck()
         expect(page.locator('#optimization')).to_have_text('Source order')
         assert page.evaluate('window.bleRequests')==0 and page.evaluate('window.bleWrites.length')==0
+        # Invalid drops cannot arm a stale job; picker remains usable afterwards.
+        drop_file(page,'not SVG','notes.txt')
+        expect(page.locator('#error')).to_contain_text('Choose an SVG file')
+        expect(page.locator('#send')).to_be_disabled()
+        drop_file(page,fixture,count=2)
+        expect(page.locator('#error')).to_contain_text('one SVG at a time')
+        drop_file(page,'x'*2000001)
+        expect(page.locator('#error')).to_contain_text('smaller than 2 MB')
+        page.locator('#file').set_input_files({'name':'picker.svg','mimeType':'image/svg+xml','buffer':fixture.encode()})
+        expect(page.locator('#error')).to_be_empty()
+        expect(page.locator('#filename')).to_have_text('picker.svg')
+        assert page.url=='http://127.0.0.1:8765/'
         # Native dimension input drives actual server geometry.
         page.locator('#width').fill('40'); page.locator('#width').press('Tab')
         expect(page.locator('#height')).to_have_value('20.000')
@@ -82,6 +110,9 @@ def main():
         assert page.evaluate('window.bleWrites')==[[27,5],[70,71,3]]
         page.locator('#loaded').check(); expect(page.locator('#send')).to_be_enabled()
         page.locator('#send').click(); expect(page.locator('#cancel')).to_be_enabled()
+        drop_file(page,fixture,'blocked.svg')
+        expect(page.locator('#error')).to_contain_text('current test finishes')
+        expect(page.locator('#filename')).to_have_text('picker.svg')
         expect(page.locator('#device')).to_contain_text('Test finished',timeout=20000)
         writes=page.evaluate('window.bleWrites')
         commands=b''.join(bytes(w) for w in writes if w[0]!=27).split(b'\x03')
@@ -125,6 +156,6 @@ def main():
         denied=context.request.post('http://127.0.0.1:8765/preview',data='{}',headers={'Origin':'https://example.com','Content-Type':'application/json'})
         assert denied.status==403
         browser.close()
-        print('Chrome entry point passed: layout, dimensions, boundaries, prepared-export import and effect gate, fake-GATT read-only connect/send, mobile width, origin checks. No hardware accessed.')
+        print('Chrome entry point passed: layout, dimensions, boundaries, picker/drop import, active-job drop guard, effect gate, fake-GATT read-only connect/send, mobile width, origin checks. No hardware accessed.')
 
 if __name__=='__main__': main()

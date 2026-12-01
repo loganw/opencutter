@@ -41,7 +41,9 @@ These Plus limits/origin have not been measured on this hardware.
 
 ## Input and scale
 
-- Open a plain prepared SVG with explicit paths/basic shapes and attributes. Transform groups,
+- Open a prepared SVG using the file picker or drop one SVG anywhere in the window.
+  Both use the same importer; non-SVG, multiple-file, and over-2-MB drops are rejected.
+  Imports are blocked while a test runs. Use explicit paths/basic shapes and attributes. Transform groups,
   curves and physical dimensions use OpenCutter's importer. Width/height controls scale **ink
   bounds**, with aspect ratio locked; paper dimensions and SVG physical page size are separate.
 - `mm`, `cm`, `in`, `pt`, `pc` document dimensions preserve original scale. Unitless dimensions
