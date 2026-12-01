@@ -65,6 +65,23 @@ These Plus limits/origin have not been measured on this hardware.
   tolerance. Invalid previews cannot produce send steps. Preview changes clear confirmation;
   in-flight stale preview responses cannot re-enable Send.
 
+### Preview sequence and travel
+
+- **Show paths:** choose pen down, pen up, or both. This changes only visibility.
+- **Job sequence:** scrub continuously through the ordered draw/travel paths. The marker shows
+  tool position; the label shows movement number and path number. Previous/Next step through
+  movement boundaries; Show all restores the full preview. Progress measures distance, not
+  estimated time, and excludes machine setup/mat feeding. This never sends commands.
+- **Reduce pen-up travel:** optional nearest-endpoint ordering for pen jobs, including reversal
+  of open strokes. Closed contours retain their seam and direction. Drawn geometry is unchanged.
+  The preview and job builder use the same reordered paths. Travel totals include origin and
+  return; a candidate is accepted only if its quantized travel is shorter than source order.
+  This is a heuristic, not a guarantee of the shortest route. Before/after distance and savings
+  are shown. Uncheck to restore source order. Up to 2,000 paths are supported.
+- Optimization is disabled for vinyl, preserving cutting order. The fixed hardware test requires
+  source order with optimization off. Any route change clears the loaded-tool confirmation;
+  general sending remains gated on physical validation. Display controls never alter send data.
+
 ### Export compatibility
 
 Full-viewBox rectangular clips and opaque white rectangular masks are accepted **only after
@@ -159,12 +176,12 @@ PYTHONPATH=src .venv/bin/python -m pytest browser/tests/test_preview.py \
   tests/test_svg_importer.py tests/test_svg_flatten.py tests/test_svg_transform.py \
   tests/test_job_builder.py tests/test_job_plan.py tests/test_job_validate.py \
   tests/test_machines_cameo4_plus_pro.py -q
-node --test browser/tests/bluetooth.test.js
+node --test browser/tests/*.test.js
 # With ./browser/run.sh in another terminal; uses installed macOS Chrome, fake GATT only:
 .venv/bin/python browser/tests/test_browser.py
 ```
 
-Development verification: 365 Python tests passed; 8 mocked transport tests passed; Chrome
+Development verification: 367 Python tests passed; 8 mocked transport tests and 3 sequence tests passed; Chrome
 entry-point test passed, including prepared SVG upload, verified page wrappers, background
 exclusion, filled outlines, dimensions, boundaries, unitless-size and effect rejection, mocked
 read-only connect and complete two-stroke send, mobile width, and Origin rejection. Three private

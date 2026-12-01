@@ -46,6 +46,28 @@ def main():
         expect(page.locator('#send')).to_be_disabled()
         assert page.locator('#preview .ink').count()==2
         assert page.locator('#preview .travel').count()==3
+        # Visibility and scrubbing change only the display, never the device/job.
+        page.locator('#visibility').select_option('down')
+        assert page.locator('#preview .ink').count()==2 and page.locator('#preview .travel').count()==0
+        page.locator('#visibility').select_option('up')
+        assert page.locator('#preview .ink').count()==0 and page.locator('#preview .travel').count()==3
+        page.locator('#visibility').select_option('both')
+        page.locator('#timeline').fill(str(2**.5*10+10))
+        expect(page.locator('#sequenceStatus')).to_contain_text('Pen down · path 1 of 2')
+        assert page.locator('#preview .ink').count()==1
+        assert abs(float(page.locator('.tool-position').get_attribute('cx'))-20)<.001
+        page.locator('#nextMove').click()
+        expect(page.locator('#sequenceStatus')).to_contain_text('Pen up · path 2 of 2')
+        page.locator('#timeline').fill('0')
+        assert page.locator('#preview .ink').count()==0
+        page.locator('#showAll').click()
+        expect(page.locator('#sequenceStatus')).to_contain_text('Complete')
+        page.locator('#optimize').check()
+        expect(page.locator('#optimization')).to_contain_text('saved')
+        expect(page.locator('#send')).to_be_disabled()
+        page.locator('#optimize').uncheck()
+        expect(page.locator('#optimization')).to_have_text('Source order')
+        assert page.evaluate('window.bleRequests')==0 and page.evaluate('window.bleWrites.length')==0
         # Native dimension input drives actual server geometry.
         page.locator('#width').fill('40'); page.locator('#width').press('Tab')
         expect(page.locator('#height')).to_have_value('20.000')
@@ -68,6 +90,7 @@ def main():
         expect(page.locator('#send')).to_be_disabled()
         page.locator('#vinylSample').click(); expect(page.locator('#stats')).to_contain_text('2 closed contours')
         expect(page.locator('#send')).to_be_disabled()
+        expect(page.locator('#optimize')).to_be_disabled()
         # Unitless SVG imports automatically and reports its assumed physical size.
         svg='<svg xmlns="http://www.w3.org/2000/svg" width="110" height="70" viewBox="0 0 110 70"><path d="M10 10 H30" fill="none" stroke="black"/></svg>'
         page.locator('#mode').select_option('pen')
@@ -87,6 +110,12 @@ def main():
         expect(page.locator('#stats')).to_contain_text('Verified page clips/masks')
         assert page.locator('#preview .ink').count()==4
         expect(page.locator('#send')).to_be_disabled()
+        page.locator('#optimize').check()
+        expect(page.locator('#optimization')).to_contain_text('saved')
+        expect(page.locator('#sequenceStatus')).to_contain_text('Complete')
+        expect(page.locator('#send')).to_be_disabled()
+        page.locator('#timeline').fill('1')
+        expect(page.locator('#sequenceStatus')).to_contain_text('Pen up')
         page.locator('#sample').click(); expect(page.locator('#stats')).to_contain_text('2 open strokes')
         page.screenshot(path='/tmp/opencutter-browser-preview.png',full_page=True)
         page.set_viewport_size({'width':390,'height':844})

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from opencutter.svg.importer import load_svg, transform
 from svg_import import validate, normalize
+from routing import nearest_route, travel_length
 from opencutter.job.spec import CutGroup, JobSpec, ToolSettings
 from opencutter.job.plan import build_plan
 from opencutter.job.builder import cutter_contours, chunk
@@ -127,10 +128,32 @@ def prepare(body):
     placed = transform(design, dx=x-x0, dy=y-y0, scale=scale)
     settings = ToolSettings(1, 7 if mode == 'pen' else 1, 1, 1 if mode == 'pen' else 5,
                             1, 0 if mode == 'pen' else 18, False, (0, 0), None, 1)
-    group = CutGroup(settings, [p.points for p in placed.paths])
+    original_points = [p.points for p in placed.paths]
+    def machine_paths(points):
+        group = CutGroup(settings, points)
+        return [[[b/20, a/20] for a,b in path] for path in cutter_contours(group, PROFILE)]
+    paths = machine_paths(original_points)
+    before = travel_length(paths)
+    routed_points = original_points
+    optimize = body.get('optimize') is True
+    applied = False
+    if optimize and mode == 'pen':
+        if len(original_points) > 2000:
+            notices.append('Travel optimization supports up to 2,000 paths; kept source order.')
+        else:
+            route = nearest_route(original_points)
+            candidate = [list(reversed(original_points[i])) if reverse else original_points[i] for i,reverse in route]
+            candidate_paths = machine_paths(candidate)
+            if travel_length(candidate_paths) < before - 1e-9:
+                routed_points, paths, applied = candidate, candidate_paths, True
+    elif optimize:
+        notices.append('Travel optimization is currently available for pen jobs only; kept cut order.')
+    after = travel_length(paths)
+    optimization = {'enabled': optimize and mode == 'pen', 'applied': applied,
+                    'before': before, 'after': after, 'saved': before-after,
+                    'percent': (before-after)*100/before if before else 0}
+    group = CutGroup(settings, routed_points)
     spec = JobSpec(mat_key, (0, 0, pw, ph), [group], preview_outline=False, machine=PROFILE.id)
-    contours = cutter_contours(group, PROFILE)
-    paths = [[[b/20, a/20] for a, b in path] for path in contours]
     if not paths:
         raise ValueError('The geometry collapses below the machine resolution (0.05 mm).')
     # Check both original transformed geometry and actual quantized/overlapped paths, with no
@@ -153,11 +176,11 @@ def prepare(body):
         previous = path[-1]
     travel.append([previous, [0, 0]])
     length = lambda lines: sum(math.dist(a, b) for line in lines for a, b in zip(line, line[1:]))
-    eligible = mode == 'pen' and paths == TEST_PATHS and mat_key == '15x15' and not error
+    eligible = not optimize and mode == 'pen' and paths == TEST_PATHS and mat_key == '15x15' and not error
     return {'paths': paths, 'travel': travel, 'bbox': placed.bbox, 'sourceBbox': design.bbox,
             'page': page, 'units': units, 'notices': notices, 'scale': scale, 'x': x, 'y': y,
             'paper': [pw, ph], 'mat': list(mat.size_mm), 'boundary': boundary,
             'closed': sum(p.closed for p in placed.paths), 'open': sum(not p.closed for p in placed.paths),
-            'drawLength': length(paths), 'travelLength': length(travel), 'error': error,
+            'optimization': optimization, 'drawLength': length(paths), 'travelLength': length(travel), 'error': error,
             'testEligible': eligible, 'steps': steps if eligible else [],
             'expectedUnits': list(mat.expected_u), 'mode': mode}

@@ -142,3 +142,41 @@ def test_px_and_viewbox_only_automatic_sizes():
     assert p['page'] == pytest.approx([100*25.4/96,70*25.4/96])
     p = prepare({'svg':source.replace(' width="100mm" height="70mm"','')})
     assert p['page'] == [100,70]
+
+
+def test_travel_optimizer_preserves_ink_and_builds_same_order(monkeypatch):
+    import preview
+    from collections import Counter
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="70mm" viewBox="0 0 100 70"><path d="M80 50H90 M20 10H10 M70 40H60 M25 20H35V30H25Z" fill="none" stroke="black"/></svg>'
+    original = prepare({'svg':svg})
+    built = []
+    real_build = preview.build_plan
+    def capture(spec):
+        built.append([[[b/20,a/20] for a,b in contour] for contour in preview.cutter_contours(spec.groups[0],preview.PROFILE)])
+        return real_build(spec)
+    monkeypatch.setattr(preview,'build_plan',capture)
+    optimized = prepare({'svg':svg,'optimize':True})
+    canonical = lambda path:min(tuple(map(tuple,path)),tuple(map(tuple,reversed(path))))
+    assert Counter(map(canonical,original['paths'])) == Counter(map(canonical,optimized['paths']))
+    assert optimized['paths'] == built[-1]
+    assert original['paths'][-1] in optimized['paths']  # closed seam and direction retained
+    assert optimized['drawLength'] == pytest.approx(original['drawLength'])
+    assert optimized['travelLength'] < original['travelLength']
+    assert optimized['optimization']['saved'] == pytest.approx(original['travelLength']-optimized['travelLength'])
+    assert optimized['optimization']['applied']
+    assert not optimized['testEligible'] and not optimized['steps']
+    assert prepare({'svg':svg})['paths'] == original['paths']  # reversible option
+
+
+def test_optimization_never_worsens_route_or_changes_cut_order():
+    import random
+    from routing import travel_length
+    rng=random.Random(3)
+    for _ in range(12):
+        d=' '.join(f'M{rng.randint(5,90)} {rng.randint(5,60)}h2' for _ in range(12))
+        svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="70mm" viewBox="0 0 100 70"><path d="{d}" fill="none" stroke="black"/></svg>'
+        a,b=prepare({'svg':svg}),prepare({'svg':svg,'optimize':True})
+        assert travel_length(b['paths']) <= travel_length(a['paths'])
+    assert not prepare(body(optimize=True))['testEligible']
+    b={'svg':(FIXTURES/'vinyl.svg').read_text(),'mode':'vinyl'}
+    assert prepare({**b,'optimize':True})['paths'] == prepare(b)['paths']

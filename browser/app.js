@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {CameoBluetooth} from './bluetooth.js';
+import {sequence, frame} from './simulation.js';
 const $ = id => document.getElementById(id);
 let source = '', plan = null, scale = 1, version = 0, loading = false, dirty = false, autoPaper = true;
+let timeline = null;
 const device = new CameoBluetooth(text => { $('device').textContent = text; controls(); });
 function controls() {
   $('connect').disabled = device.running || device.connecting || device.connected;
   $('disconnect').disabled = !device.connected || device.running;
   $('cancel').disabled = !device.running;
   $('layout').disabled = device.running;
+  $('optimize').disabled = device.running || $('mode').value !== 'pen';
+  for (const id of ['timeline','previousMove','nextMove','showAll']) $(id).disabled = !plan || loading || dirty;
+  $('previousMove').disabled ||= Number($('timeline').value)<=0;
+  $('nextMove').disabled ||= !timeline || Number($('timeline').value)>=timeline.total;
   $('loaded').disabled = device.running;
   $('send').disabled = dirty || loading || !plan?.testEligible || !device.connected || device.running || !$('loaded').checked;
 }
@@ -16,16 +22,35 @@ function svgNode(name, attributes) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', name);
   Object.entries(attributes).forEach(([k,v]) => el.setAttribute(k, v)); return el;
 }
-function render(p) {
+function drawPreview(p) {
   const svg = $('preview'); svg.replaceChildren();
   const rect = (box, cls) => svgNode('rect', {x:box[0], y:box[1], width:box[2], height:box[3], class:cls});
   svg.append(rect([0,0,...p.mat], 'mat'), rect([0,0,...p.paper], 'paper'));
   const [x0,y0,x1,y1] = p.boundary;
   svg.append(rect([x0,y0,x1-x0,y1-y0], 'boundary'));
-  for (const [paths, cls] of [[p.travel,'travel'], [p.paths,p.error ? 'ink invalid' : 'ink']])
-    for (const points of paths) svg.append(svgNode('polyline',{points:points.map(p => p.join(',')).join(' '),class:cls}));
+  const state = frame(timeline, Number($('timeline').value));
+  const view = $('visibility').value;
+  for (const move of state.visible) {
+    if (view !== 'both' && view !== move.kind) continue;
+    const cls = move.kind === 'up' ? 'travel' : (p.error ? 'ink invalid' : 'ink');
+    svg.append(svgNode('polyline',{points:move.points.map(p=>p.join(',')).join(' '),class:cls+(move.start===state.move?.start ? ' active-move' : '')}));
+  }
+  svg.append(svgNode('circle',{cx:state.point[0],cy:state.point[1],r:.8,class:'tool-position '+(state.move?.kind || 'up')}));
+  const current = state.move;
+  const label = state.complete ? 'Complete · returned to origin' :
+    `Movement ${state.active+1} of ${timeline.moves.length} · ${current.kind==='up' ? 'Pen up' : 'Pen down'} · ${current.path ? `path ${current.path} of ${p.paths.length}` : 'return to origin'}`;
+  $('sequenceStatus').textContent = `${label} · ${Number($('timeline').value).toFixed(1)} / ${timeline.total.toFixed(1)} mm`;
+  $('timeline').setAttribute('aria-valuetext', $('sequenceStatus').textContent);
+  $('previousMove').disabled = !plan || Number($('timeline').value)<=0;
+  $('nextMove').disabled = !plan || state.complete;
   // Frame the paper plus origin for useful detail, while still showing nearby mat context.
   svg.setAttribute('viewBox', `-8 -8 ${Math.max(p.paper[0]+16, 40)} ${Math.max(p.paper[1]+16, 40)}`);
+}
+function render(p) {
+  timeline = sequence(p); $('timeline').max = timeline.total; $('timeline').value = timeline.total;
+  drawPreview(p);
+  const opt = p.optimization;
+  $('optimization').textContent = opt.enabled ? `${opt.before.toFixed(1)} → ${opt.after.toFixed(1)} mm travel · saved ${opt.saved.toFixed(1)} mm (${opt.percent.toFixed(1)}%). ${opt.applied ? 'Reduced travel order.' : 'Kept source order.'}` : 'Source order';
   $('stats').textContent = `${p.open} open strokes · ${p.closed} closed contours · ${p.drawLength.toFixed(2)} mm ink/cut · ${p.travelLength.toFixed(2)} mm tool-up travel. SVG page ${p.page.map(n=>n.toFixed(2)).join(' × ')} mm; ink ${p.bbox.slice(2).map(n=>n.toFixed(2)).join(' × ')} mm. ${p.units}. Paths rounded to 0.05 mm; curve tolerance 0.05 mm at original size. Vinyl includes blade overlap. ${(p.notices || []).join(" ")}`;
 }
 async function preview(action = 'place', original = false) {
@@ -33,7 +58,7 @@ async function preview(action = 'place', original = false) {
   const requestVersion = ++version; invalidate(); loading = true; controls();
   $('error').textContent = '';
   try {
-    const body = {svg: source, scale, action, autoPaper};
+    const body = {svg: source, scale, action, autoPaper, optimize:$('optimize').checked};
     for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) body[id] = $(id).value;
     if (original) {body.scale = 1; delete body.x; delete body.y;}
     const response = await fetch('/preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -50,17 +75,30 @@ async function preview(action = 'place', original = false) {
     render(p); $('error').textContent = p.error || '';
   } catch(error) {
     if (requestVersion !== version) return;
-    plan = null; $('preview').replaceChildren(); $('stats').textContent = 'No validated machine paths.';
+    plan = null; timeline = null; $('sequenceStatus').textContent='No validated sequence.'; $('optimization').textContent=''; $('preview').replaceChildren(); $('stats').textContent = 'No validated machine paths.';
     $('error').textContent = error.message;
   } finally { if (requestVersion === version) {loading = false; controls();} }
 }
 async function load(text, name, imported = false) {source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
 $('file').onchange = async () => {const file = $('file').files[0]; if (!file) return; if (file.size > 2000000) {invalidate(); $('error').textContent='Choose an SVG smaller than 2 MB.'; return;} await load(await file.text(), file.name, true);};
-$('sample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
-$('vinylSample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
-for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};
+$('sample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('optimize').checked=false; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
+$('vinylSample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; $('optimize').checked=false; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
+for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if (id === 'mode' && $('mode').value !== 'pen') $('optimize').checked=false; if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};
 for (const [id,index] of [['width',2],['height',3]]) $(id).onchange = () => {if (!plan?.sourceBbox[index]) return; scale = Number($(id).value)/plan.sourceBbox[index]; preview();};
 for (const id of ['width','height']) $(id).oninput = () => {dirty = true; $('loaded').checked=false; $('send').disabled=true;};
+$('optimize').onchange = () => preview();
+$('visibility').oninput = () => {if(plan && timeline) drawPreview(plan);};
+$('timeline').oninput = () => {if(plan && timeline) drawPreview(plan);};
+$('showAll').onclick = () => {if(plan && timeline){$('timeline').value=timeline.total;drawPreview(plan);}};
+function stepMovement(forward) {
+  if (!plan || !timeline) return;
+  const position = Number($('timeline').value);
+  const stops = [0,...timeline.moves.map(move=>move.end)];
+  $('timeline').value = forward ? (stops.find(stop=>stop>position+1e-7) ?? timeline.total) : (stops.reverse().find(stop=>stop<position-1e-7) ?? 0);
+  drawPreview(plan);
+}
+$('previousMove').onclick = () => stepMovement(false);
+$('nextMove').onclick = () => stepMovement(true);
 $('fit').onclick = () => preview('fit'); $('center').onclick = () => preview('center'); $('original').onclick = () => preview('place', true);
 $('connect').onclick = async () => { $('loaded').checked=false; try {const promise=device.connect(); controls(); await promise;} catch(e) {$('device').textContent=e.message;} finally {controls();} };
 $('disconnect').onclick = async () => {await device.disconnect(); $('loaded').checked=false; controls();};
