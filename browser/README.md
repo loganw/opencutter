@@ -1,4 +1,6 @@
-# Browser print preview (experimental)
+# OpenCutter Browser Preview — implementation guide
+
+See the [fork overview](../README.md) for project scope, branch layout and upstream attribution.
 
 A local print dialog for a prepared SVG and a Silhouette Cameo 4 Plus. No design editor,
 tracing, account, cloud upload, USB, firmware update, or automatic hardware connection.
