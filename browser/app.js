@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {CameoBluetooth} from './bluetooth.js';
 import {sequence, frame} from './simulation.js';
+import {readAdvanced, resetSelection, resetAdvanced, advancedControls, advancedMode, renderAdvanced, initAdvanced} from './advanced.js';
 const $ = id => document.getElementById(id);
 let source = '', plan = null, scale = 1, version = 0, loading = false, dirty = false, autoPaper = true;
+let pendingImport = false;
 let timeline = null, fileReadVersion = 0, dragDepth = 0;
 const device = new CameoBluetooth(text => { $('device').textContent = text; controls(); });
 function controls() {
+  advancedControls(device.running,$('mode').value,Boolean(plan && !dirty && !loading));
   $('connect').disabled = device.running || device.connecting || device.connected;
   $('disconnect').disabled = !device.connected || device.running;
   $('cancel').disabled = !device.running;
@@ -41,6 +44,7 @@ function drawPreview(p) {
   svg.append(rect(p.bbox,'design-bounds'));
   const [x0,y0,x1,y1] = p.boundary;
   svg.append(rect([x0,y0,x1-x0,y1-y0], 'boundary'));
+  if ($('showOriginal').checked) for(const points of p.originalPaths) svg.append(svgNode('polyline',{points:points.map(p=>p.join(',')).join(' '),class:'original-path'}));
   const state = frame(timeline, Number($('timeline').value));
   const view = $('visibility').value;
   for (const move of state.visible) {
@@ -60,6 +64,7 @@ function drawPreview(p) {
   svg.setAttribute('viewBox', `-9 -12 ${Math.max(extent[0]+18, 40)} ${Math.max(extent[1]+20, 40)}`);
 }
 function render(p) {
+  renderAdvanced(p);
   timeline = sequence(p); $('timeline').max = timeline.total; $('timeline').value = timeline.total;
   drawPreview(p);
   const opt = p.optimization;
@@ -69,32 +74,33 @@ function render(p) {
 }
 async function preview(action = 'place', original = false) {
   if (!source || device.running) return;
+  if (pendingImport) {action='import'; original=true;}
   const requestVersion = ++version; invalidate(); loading = true; controls();
   $('error').textContent = '';
   if ($('optimize').checked) $('optimization').textContent='Optimizing travel with vpype…';
   try {
-    const body = {svg: source, scale, action, autoPaper, optimize:$('optimize').checked};
+    const body = {svg: source, scale, action, autoPaper, optimize:$('optimize').checked,advanced:readAdvanced()};
     for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) body[id] = $(id).value;
     if (original) {body.scale = 1; delete body.x; delete body.y;}
     const response = await fetch('/preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     const p = await response.json();
     if (requestVersion !== version) return;
     if (!response.ok) throw new Error(p.error);
-    plan = p; scale = p.scale; dirty = false;
+    plan = p; scale = p.scale; dirty = false; pendingImport=false;
     if (action === 'import' && autoPaper) {
       $('paperWidth').value = p.paper[0].toFixed(3); $('paperHeight').value = p.paper[1].toFixed(3);
     }
     for (const id of ['x','y']) $(id).value = p[id].toFixed(3);
     $('width').value = p.bbox[2].toFixed(3); $('height').value = p.bbox[3].toFixed(3);
-    $('width').disabled = !p.sourceBbox[2]; $('height').disabled = !p.sourceBbox[3];
+    $('width').disabled = !p.bbox[2]; $('height').disabled = !p.bbox[3];
     render(p); $('error').textContent = p.error || '';
   } catch(error) {
     if (requestVersion !== version) return;
     plan = null; timeline = null; $('sequenceStatus').textContent='No validated sequence.'; $('optimization').textContent=''; $('preview').replaceChildren(); $('stats').textContent = 'No validated machine paths.';
-    $('error').textContent = error.message;
+    $('error').textContent = error.message; $('cleanupStats').textContent='No validated cleanup result.'; $('timeEstimate').textContent='No validated timing estimate.'; $('penPasses').replaceChildren();
   } finally { if (requestVersion === version) {loading = false; controls();} }
 }
-async function load(text, name, imported = false) {fileReadVersion++; source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
+async function load(text, name, imported = false) {fileReadVersion++; resetSelection(); pendingImport=imported; source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
 async function importFiles(files) {
   if (device.running) { $('error').textContent='Wait until the current test finishes before opening another SVG.'; return; }
   const readVersion = ++fileReadVersion;
@@ -135,11 +141,12 @@ window.addEventListener('drop', event => {
 window.addEventListener('dragend', resetDrop);
 window.addEventListener('blur', resetDrop);
 window.addEventListener('keydown', event => {if (event.key==='Escape') resetDrop();});
-$('sample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('optimize').checked=false; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
-$('vinylSample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; $('optimize').checked=false; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
-for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if (id === 'mode' && $('mode').value !== 'pen') $('optimize').checked=false; if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};
-for (const [id,index] of [['width',2],['height',3]]) $(id).onchange = () => {if (!plan?.sourceBbox[index]) return; scale = Number($(id).value)/plan.sourceBbox[index]; preview();};
+$('sample').onclick = async () => {resetAdvanced();$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('optimize').checked=false; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
+$('vinylSample').onclick = async () => {resetAdvanced();$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; $('optimize').checked=false; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
+for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if(id==='mode')advancedMode($('mode').value); if (id === 'mode' && $('mode').value !== 'pen') $('optimize').checked=false; if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};
+for (const [id,index] of [['width',2],['height',3]]) $(id).onchange = () => {if (!plan?.bbox[index]) return; scale *= Number($(id).value)/plan.bbox[index]; preview();};
 for (const id of ['width','height']) $(id).oninput = () => {dirty = true; $('loaded').checked=false; $('send').disabled=true;};
+initAdvanced(()=>preview(),()=>{if(plan && timeline)drawPreview(plan);},()=>{dirty=true;$('loaded').checked=false;controls();});
 $('optimize').onchange = () => preview();
 $('fullMat').oninput = () => {if(plan && timeline) drawPreview(plan);};
 function selectPanel(name) {

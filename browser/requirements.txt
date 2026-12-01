@@ -1,2 +1,5 @@
 svgelements==1.9.6
 vpype==1.15.0
+
+# Direct geometry operations for optional Advanced cleanup and vector effects.
+shapely==2.2.0

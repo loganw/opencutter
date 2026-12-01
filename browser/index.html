@@ -69,6 +69,43 @@
       <div class="row"><button id="connect">Connect / read status</button><button id="disconnect" disabled>Disconnect</button></div>
       <p id="device" role="status">Disconnected · physical compatibility unverified</p>
     </section>
+    <details id="advanced" class="advanced">
+      <summary>Advanced options</summary>
+      <fieldset id="advancedSettings"><legend class="sr-only">Advanced options</legend>
+        <h2>SVG effects</h2>
+        <label class="check"><input id="applyEffects" type="checkbox">Apply vector clips and opaque masks</label>
+        <p class="hint">Trim tool centerlines to vector effects. Soft masks and filters require a plain-path export.</p>
+        <label class="check"><input id="hiddenLines" type="checkbox">Remove lines behind opaque fills</label>
+        <p class="hint">Uses SVG stacking order, before changing pen-pass order. Does not fill shapes with ink.</p>
+        <h2>Stroke cleanup · Pen only</h2>
+        <label class="check"><input id="detectDuplicates" type="checkbox">Detect duplicate / overlapping lines</label>
+        <label class="check"><input id="removeDuplicates" type="checkbox">Remove duplicate / overlapping lines</label>
+        <label class="check"><input id="join" type="checkbox">Join connected open strokes</label>
+        <label>Maximum joining gap · mm<input id="joinTolerance" type="number" value="0" min="0" max="1" step="0.01"></label>
+        <p class="hint">0 joins exact endpoints only. Larger values add ink across gaps. Cleanup stays within each layer/color.</p>
+        <label class="check"><input id="simplify" type="checkbox">Simplify paths</label>
+        <label>Maximum simplification deviation · mm<input id="simplifyTolerance" type="number" value="0.05" min="0.001" max="1" step="0.01"></label>
+        <label class="check"><input id="showOriginal" type="checkbox">Overlay original paths</label>
+        <p id="cleanupStats" class="hint" aria-live="polite">Load an SVG to compare cleanup.</p>
+        <h2>Layers &amp; pens</h2>
+        <p class="hint">Select layers/colors and change layer order. Travel optimization stays inside each consecutive layer/color pass.</p>
+        <p class="field-label">Layers · first to last</p><div id="layerChoices">Load an SVG to select paths.</div>
+        <p class="field-label">Colors</p><div id="colorChoices"></div>
+        <button id="allLayers">Select all / source order</button>
+        <label class="check"><input id="groupPens" type="checkbox">Group paths by layer and pen color</label>
+        <p class="hint">Groups repeated pen passes. This changes stacking order. Pen-change sending remains locked with general jobs.</p>
+        <ol id="penPasses" class="hint" aria-label="Pen passes"></ol>
+        <h2>Time estimate</h2>
+        <label class="check"><input id="estimateTime" type="checkbox">Estimate plotting time</label>
+        <div class="row"><label>Drawing · mm/s<input id="drawSpeed" type="number" value="20" min="0.1" max="1000" step="0.1"></label><label>Travel · mm/s<input id="travelSpeed" type="number" value="50" min="0.1" max="1000" step="0.1"></label></div>
+        <div class="row"><label>Lift cycle · seconds<input id="liftSeconds" type="number" value="0.5" min="0" max="60" step="0.1"></label><label>Setup · seconds<input id="setupSeconds" type="number" value="0" min="0" max="3600" step="1"></label></div>
+        <p id="timeEstimate" class="hint" aria-live="polite">Enable timing to estimate this job. No machine settings are changed.</p>
+        <label>Measured duration of this job · seconds<input id="measuredSeconds" type="number" min="0.1" step="0.1" placeholder="Optional"></label>
+        <button id="calibrateTime" disabled>Calibrate estimate</button>
+        <p class="hint">Use a measured run with the same tool/settings. Calibration carries to this session’s previews; a new SVG or model setting resets it.</p>
+        <button id="resetAdvanced">Reset Advanced options</button>
+      </fieldset>
+    </details>
     <div class="samples"><h2>Test designs</h2><div class="row"><button id="sample">Two-stroke pen test</button><button id="vinylSample">Vinyl sample</button></div></div>
     <div class="send-footer">
       <label class="check"><input id="loaded" type="checkbox">I have loaded the 15 × 15 in mat, scrap paper and a pen in holder 1; I am ready to start this test.</label>

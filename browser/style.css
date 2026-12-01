@@ -11,3 +11,21 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:calc(100v
 .tabs{display:flex;gap:28px;margin:20px 24px 0;border-bottom:1px solid var(--oc-line)}.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-size:18px;font-weight:400;padding:0 0 12px;color:var(--oc-muted)}.tabs button[aria-selected=true]{color:var(--oc-ink);border-bottom-color:var(--oc-accent);font-weight:500}aside section{padding:0 24px 20px}.machine-name{display:flex;justify-content:space-between;gap:10px}.machine-name span{font-size:11px;color:var(--oc-subtle)}.tool-card{border:1px solid var(--oc-accent);border-radius:12px;background:color-mix(in srgb,var(--oc-accent) 12%,var(--oc-raised));padding:14px 16px;display:flex;flex-direction:column;gap:4px}.tool-card span{font-size:11px;color:var(--oc-subtle)}.settings-summary{margin-top:18px;padding:14px 0;border-top:1px solid var(--oc-line);border-bottom:1px solid var(--oc-line)}.settings-summary p{margin:5px 0 0}#device{font-size:12px;line-height:1.55;color:var(--oc-muted)}.samples{padding:0 24px 20px}.samples h2{margin:0 0 10px}.samples button{font-size:11px;padding:7px}.send-footer{margin-top:auto;padding:18px 24px;border-top:1px solid var(--oc-line)}.send-footer .check{margin:0 0 12px;font-size:11px}.send-footer button{width:100%}.primary{background:var(--oc-accent);color:var(--oc-on-accent);font-size:14px;font-weight:600;min-height:48px;border:0}.primary:hover:not(:disabled){background:var(--oc-accent-hover)}.danger{margin-top:8px;color:var(--oc-negative)}#cancel:not(:disabled){position:fixed;right:24px;bottom:24px;width:270px;z-index:10;background:var(--oc-negative);color:var(--oc-surface);border:0;box-shadow:0 5px 24px #0003;padding:16px;font-size:17px}#gate{margin-bottom:0}.legal{padding:10px 16px;border-top:1px solid var(--oc-line);font-size:10px;line-height:1.6;color:var(--oc-subtle)}.legal a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #dropHint{display:none;position:fixed;inset:14px;z-index:5;pointer-events:none;border:3px dashed var(--oc-accent);border-radius:16px;background:color-mix(in srgb,var(--oc-surface) 94%,transparent);color:var(--oc-accent-ink);font-size:24px;font-weight:600;align-items:center;justify-content:center;text-align:center;padding:24px}.file-dragging #dropHint{display:flex}
 @media(max-width:1100px){main{grid-template-columns:minmax(0,1fr) 320px}.browser-label{display:none}.canvas-bar.top{gap:8px}.placement-buttons{margin-left:0}.key{gap:7px}.canvas-bar.bottom{flex-wrap:wrap}}@media(max-width:760px){header{gap:9px;padding:10px 12px;flex-wrap:wrap}.status-pill{margin-left:auto}#filename{flex-basis:40%;font-size:12px}.brand{display:none}main{display:flex;flex-direction:column}aside{border-left:0;border-top:1px solid var(--oc-line)}.workspace{padding:14px}.preview-details{padding:0 14px 14px}.preview-controls{gap:12px}.sequence-buttons{flex-wrap:wrap}#preview{height:48vh;min-height:280px}#canvas{min-height:280px}.canvas-bar.top input{width:58px}.canvas-bar.top{gap:7px}.tabs{margin-top:18px}.send-footer{margin-top:0}}
+
+/* Optional processing stays collapsed beside the familiar page/send controls. */
+.advanced { padding: 18px 24px; border-top: 1px solid var(--oc-line); }
+.advanced summary { cursor: pointer; font-weight: 650; }
+.advanced h2 { margin-top: 24px; }
+.advanced fieldset { border: 0; padding: 0; min-width: 0; }
+.advanced label:not(.check) { display: flex; flex-direction: column; gap: 5px; margin: 10px 0; }
+.advanced .check { margin: 10px 0; }
+.advanced input[type=number] { width: 100%; min-width: 0; }
+.advanced-choice { display: flex; align-items: center; gap: 4px; }
+.advanced-choice label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.advanced-choice button { padding: 4px 7px; }
+#penPasses { max-height: 150px; overflow: auto; padding-left: 20px; }
+#layerChoices, #colorChoices { max-height: 220px; overflow: auto; }
+#resetAdvanced { margin-top: 16px; }
+.original-path { fill: none; stroke: #b45bcc; stroke-width: .5; opacity: .55; stroke-dasharray: 1 1; pointer-events: none; }
+
+.advanced[open] #advancedSettings { max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; padding-right: 5px; }

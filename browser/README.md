@@ -87,8 +87,8 @@ These Plus limits/origin have not been measured on this hardware.
   The preview and job builder share the selected order. Before/after savings and the extra
   vpype saving are shown. Uncheck to restore source order. This is a heuristic, not an optimality
   guarantee; repeatedly toggling it produces the same deterministic result.
-- vpype receives existing polylines, not the SVG. No merging, simplification, clipping or
-  network processing occurs. An isolated local worker runs at most 250 passes / 5 seconds,
+- vpype receives existing polylines, not the SVG. The vpype worker performs no merging, simplification, clipping or network processing;
+  optional Advanced cleanup happens separately before routing. An isolated local worker runs at most 250 passes / 5 seconds,
   with one worker active at a time, for up to 2,000 paths. On timeout, overload or failure the
   best previous route remains, with a visible notice. Only eight successful route permutations
   are cached in process memory. Obsolete preview responses cannot replace newer selections.
@@ -100,21 +100,64 @@ See [the optimizer comparison](OPTIMIZATION.md) for vpype/AxiDraw/svgsort/Plottt
 and the isolated vpype 2-opt benchmark. vpype is a pinned dependency; its MIT license and
 bundled notices are preserved in [third-party notices](THIRD_PARTY_NOTICES.md).
 
-### Export compatibility
+### Advanced options
 
-Full-viewBox rectangular clips and opaque white rectangular masks are accepted **only after
+The right sidebar has a collapsed **Advanced options** section. All processing switches start
+**off**; each preview starts from the original SVG, so changes are reversible. Prepared-job
+saving/reopening is not included.
+
+- **Duplicate/overlap detection and removal:** exact overlapping segments, reversed duplicates
+  and retracing within one path. Crossing lines are not duplicates. Removal retains the first
+  traversal, within the same layer/color. There is no fuzzy matching of nearly coincident paths.
+- **Join connected strokes:** open strokes only, within one layer/color. The default 0 mm gap
+  joins exact endpoints. An explicit tolerance up to 1 mm can add connecting ink across gaps;
+  the total added distance is reported. Closed contours remain separate.
+- **Simplify:** Shapely's topology-preserving simplification with a user-selected deviation in
+  placed millimetres (default 0.05 mm), before machine rounding. Compare path/vertex counts,
+  ink distance and a dashed purple **original paths** overlay. Simplification and joining can
+  change the drawing; they are opt-in and pen-only.
+- **Layers & pens:** choose layers/colors, move layers earlier/later, or group paths by layer
+  and pen color. The pass list gives the resulting path ranges. Optimization stays inside each
+  consecutive layer/color pass. Grouping and changing layer order can alter stacking. General
+  sending remains locked, so this organizes a preview without claiming automatic pen changes.
+- **Time estimate:** drawing distance / drawing speed + travel distance / travel speed + one
+  lift cycle per stroke + optional setup time. Speeds are model inputs, not machine commands.
+  Defaults are uncalibrated. Enter a measured duration for the current job and click Calibrate
+  estimate to apply a multiplier to subsequent previews in this session. A new SVG or changed
+  timing model resets calibration. Acceleration, feeding and manual pen-change time are not
+  modeled; actual Cameo timings still require measurement.
+- **Vector clips and opaque masks:** opt-in trimming of flattened tool centerlines, including
+  transformed vector clips, user-space/object-bounding-box coordinates and compound holes.
+  Opaque white/black luminance masks and opaque alpha masks are supported. Clip/mask definitions
+  never become paths. Soft/gray masks, stroked masks, nested effects inside definitions and
+  filters produce explicit errors; they are never silently dropped. This does not simulate
+  the physical width of a pen at a clipped edge.
+- **Hidden-line removal:** respects source stacking, opaque fills and compound fill-rule holes,
+  including clipped occluders. It runs before layer reordering; outlines and transparent fills
+  do not occlude earlier paths. It does not generate shading or infer centerlines.
+
+Order: import and effects → layer/color selection → placement → hidden-line removal → duplicate
+removal → joining → simplification → pen-pass order → travel optimization → machine rounding
+and strict bounds validation. Cleanup tolerances apply at the placed size. The original source
+bounds remain the placement/scale reference so toggling cleanup does not shift the drawing.
+Advanced effects/cleanup are bounded to 2,000 paths and 25,000 points per preview. Geometry uses
+Shapely 2.2.0 (BSD-3-Clause); vpype remains the route optimizer. See [notices](THIRD_PARTY_NOTICES.md).
+
+## Export compatibility
+
+With Advanced effects off, full-viewBox rectangular clips and opaque white rectangular masks
+are accepted **only after
 checking that all visible curves and their stroke envelopes stay inside**. Definitions never
 become toolpaths. A leading opaque, filled page rectangle with no stroke is excluded as a
 background. The preview reports both actions. Paint attributes and supported inline
 presentation styles are inherited through groups; invisible shapes are omitted.
 
-The importer does not perform arbitrary clipping or mask compositing. Partial/nonrectangular
-clips, masks that hide or fade artwork, transformed effects, filters, dashed strokes, paint
-servers, nested viewports, use/symbol references, text and images require a plain-path export.
-It fails closed rather than revealing hidden geometry. For these cases, apply the effect in
-the source editor and convert text/instances to paths. Compare the preview's open/closed counts
-and dimensions before use. The public regression fixtures are synthetic; user artwork stays
-local.
+Enable **Advanced → Apply vector clips and opaque masks** for nonrectangular/transformed
+vector effects that trim artwork. Soft masks, filters, dashed strokes, paint servers, nested
+viewports, use/symbol references, text and images still require a plain-path export. Unsupported
+effects produce an error rather than revealing hidden geometry. Compare the preview's
+open/closed counts and dimensions before use. Public regression fixtures are synthetic; user
+artwork stays local.
 
 ## First hardware session — user operated
 
@@ -190,17 +233,19 @@ plausible; the actual Plus/1.20 compatibility still requires the deferred read-o
 
 ```sh
 .venv/bin/pip install -r browser/requirements-test.txt
-PYTHONPATH=src .venv/bin/python -m pytest browser/tests/test_preview.py browser/tests/test_routing.py \
+PYTHONPATH=src .venv/bin/python -m pytest browser/tests/test_preview.py browser/tests/test_routing.py browser/tests/test_advanced.py \
   tests/test_svg_importer.py tests/test_svg_flatten.py tests/test_svg_transform.py \
   tests/test_job_builder.py tests/test_job_plan.py tests/test_job_validate.py \
   tests/test_machines_cameo4_plus_pro.py -q
 node --test browser/tests/*.test.js
 # With ./browser/run.sh in another terminal; uses installed macOS Chrome, fake GATT only:
 .venv/bin/python browser/tests/test_browser.py
+.venv/bin/python browser/tests/test_advanced_browser.py
 ```
 
-Development verification: 378 Python tests passed; 8 mocked transport tests and 3 sequence tests passed; Chrome
-entry-point test passed, including prepared SVG upload, verified page wrappers, background
+Development verification: 404 Python tests, 8 mocked transport tests and 3 sequence tests passed. Both Chrome
+entry-point checks passed, including Advanced processing, timing calibration, layer/color selection
+and prepared SVG upload, verified page wrappers, background
 exclusion, filled outlines, dimensions, boundaries, unitless-size and effect rejection, mocked
 read-only connect and complete two-stroke send, mobile width, and Origin rejection. Three private
 SVG exports were also checked through Chrome upload with no dimension or placement input:

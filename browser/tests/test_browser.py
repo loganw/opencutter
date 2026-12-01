@@ -116,6 +116,8 @@ def main():
         assert page.evaluate('window.bleWrites')==[[27,5],[70,71,3]]
         page.locator('#loaded').check(); expect(page.locator('#send')).to_be_enabled()
         page.locator('#send').click(); expect(page.locator('#cancel')).to_be_enabled()
+        expect(page.locator('#advancedSettings')).to_have_attribute('disabled','')
+        expect(page.locator('#join')).to_be_disabled()
         drop_file(page,fixture,'blocked.svg')
         expect(page.locator('#error')).to_contain_text('current test finishes')
         expect(page.locator('#filename')).to_have_text('picker.svg')
