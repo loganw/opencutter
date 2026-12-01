@@ -49,15 +49,20 @@ def source_design(source, page_width=None):
             except ValueError:
                 raise ValueError('Specify a viewBox and physical page width for this SVG.') from None
             root.set('viewBox', ' '.join(map(str, vb)))
-        if not page_width:
-            raise ValueError('SVG has unitless/px dimensions. Enter its intended page width in mm explicitly.')
-        width = number(page_width, 'SVG page width', .1, 2000)
         if len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0 or not all(math.isfinite(v) for v in vb):
             raise ValueError('Invalid SVG viewBox.')
+        if page_width not in (None, ''):
+            width = number(page_width, 'SVG page width', .1, 2000)
+            units = 'Page width override (aspect locked)'
+        else:
+            # A print-dialog default, not a claim that unitless SVG has physical units.
+            # Explicit px dimensions retain CSS's 96 px/in conversion.
+            raw_width = float(w.removesuffix('px')) if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?(?:px)?', w) else vb[2]
+            width = raw_width * (25.4/96 if w.endswith('px') else 1)
+            units = 'Automatic size: 96 px per inch' if w.endswith('px') else 'Automatic size: unitless dimensions interpreted as mm'
         page = [width, width*vb[3]/vb[2]]
         root.set('width', f'{page[0]}mm')
         root.set('height', f'{page[1]}mm')
-        units = 'Explicit physical page width (aspect locked)'
     if not all(math.isfinite(v) and 0 < v <= 2000 for v in page):
         raise ValueError('SVG page dimensions must be positive and at most 2000 mm.')
     notices = normalize(root)
@@ -90,13 +95,21 @@ def prepare(body):
     mat = next((m for m in PROFILE.mats if m.key == mat_key), None)
     if not mat:
         raise ValueError('Unsupported mat.')
-    pw = number(body.get('paperWidth', 100), 'Paper width', 1, mat.size_mm[0])
-    ph = number(body.get('paperHeight', 70), 'Paper height', 1, mat.size_mm[1])
+    auto_paper = body.get('action') == 'import' and body.get('autoPaper') is True
+    default_paper = [v*min(1, mat.size_mm[0]/page[0], mat.size_mm[1]/page[1]) for v in page]
+    pw = number(default_paper[0] if auto_paper else body.get('paperWidth', 100), 'Paper width', 1, mat.size_mm[0])
+    ph = number(default_paper[1] if auto_paper else body.get('paperHeight', 70), 'Paper height', 1, mat.size_mm[1])
     a0, b0, a1, b1 = mat.area_su
     boundary = [b0/20, a0/20, min(pw, b1/20), min(ph, a1/20)]
     x0, y0, w, h = design.bbox
     scale = number(body.get('scale', 1), 'Scale', .0001, 1000)
     action = body.get('action', 'place')
+    # Import preserves original placement when it fits. Otherwise center at original
+    # scale, shrinking only when necessary. Manual placement retains strict errors.
+    if action == 'import':
+        scale = 1
+        if not (boundary[0] <= x0 and boundary[1] <= y0 and x0+w <= boundary[2] and y0+h <= boundary[3]):
+            action = 'center' if w <= boundary[2]-boundary[0] and h <= boundary[3]-boundary[1] else 'fit'
     if action == 'fit':
         ratios = [(boundary[2]-boundary[0]-2)/w] if w else []
         if h:
@@ -104,11 +117,13 @@ def prepare(body):
         scale = min(ratios)
         if scale <= 0:
             raise ValueError('Paper is too small for the printable boundary.')
-    x = number(body.get('x', x0), 'X', -2000, 2000)
-    y = number(body.get('y', y0), 'Y', -2000, 2000)
+    x = number(x0 if body.get('action') == 'import' else body.get('x', x0), 'X', -2000, 2000)
+    y = number(y0 if body.get('action') == 'import' else body.get('y', y0), 'Y', -2000, 2000)
     if action in {'fit', 'center'}:
         x = (boundary[0]+boundary[2]-w*scale)/2
         y = (boundary[1]+boundary[3]-h*scale)/2
+    if body.get('action') == 'import' and action in {'center', 'fit'}:
+        notices.append('Centered automatically.' if action == 'center' else f'Fit to paper automatically ({scale*100:.1f}% scale).')
     placed = transform(design, dx=x-x0, dy=y-y0, scale=scale)
     settings = ToolSettings(1, 7 if mode == 'pen' else 1, 1, 1 if mode == 'pen' else 5,
                             1, 0 if mode == 'pen' else 18, False, (0, 0), None, 1)

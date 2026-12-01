@@ -68,12 +68,14 @@ def main():
         expect(page.locator('#send')).to_be_disabled()
         page.locator('#vinylSample').click(); expect(page.locator('#stats')).to_contain_text('2 closed contours')
         expect(page.locator('#send')).to_be_disabled()
-        # Unitless SVG cannot silently choose mm, then accepts explicitly selected page width.
+        # Unitless SVG imports automatically and reports its assumed physical size.
         svg='<svg xmlns="http://www.w3.org/2000/svg" width="110" height="70" viewBox="0 0 110 70"><path d="M10 10 H30" fill="none" stroke="black"/></svg>'
         page.locator('#mode').select_option('pen')
         page.locator('#file').set_input_files({'name':'unitless.svg','mimeType':'image/svg+xml','buffer':svg.encode()})
-        expect(page.locator('#error')).to_contain_text('unitless')
-        page.locator('#pageWidth').fill('110'); expect(page.locator('#stats')).to_contain_text('SVG page 110.00 × 70.00 mm')
+        expect(page.locator('#error')).to_be_empty()
+        expect(page.locator('#stats')).to_contain_text('SVG page 110.00 × 70.00 mm')
+        expect(page.locator('#paperWidth')).to_have_value('110.000')
+        expect(page.locator('#stats')).to_contain_text('Automatic size')
         bad=svg.replace('<path ','<path clip-path="url(#c)" ')
         page.locator('#file').set_input_files({'name':'clipped.svg','mimeType':'image/svg+xml','buffer':bad.encode()})
         expect(page.locator('#error')).to_contain_text('clip-path')

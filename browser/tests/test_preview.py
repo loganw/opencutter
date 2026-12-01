@@ -44,9 +44,9 @@ def test_nonfinite_and_invalid_inputs():
     for kwargs in [dict(scale=float('nan')), dict(scale=0), dict(x=float('inf')), dict(paperWidth=382), dict(mode='laser')]:
         with pytest.raises(ValueError): prepare(body(**kwargs))
 
-def test_unitless_page_requires_explicit_size():
+def test_unitless_page_has_automatic_size_and_optional_override():
     s = body()['svg'].replace('100mm', '100').replace('70mm','70')
-    with pytest.raises(ValueError, match='unitless'): prepare({'svg':s})
+    assert prepare({'svg':s})['page'] == [100,70]
     p = prepare({'svg':s, 'pageWidth':100})
     assert p['page'] == [100,70] and p['drawLength'] == 40
     p = prepare({'svg':s, 'pageWidth':200, 'paperWidth':200, 'paperHeight':140})
@@ -80,7 +80,7 @@ def test_page_clip_white_mask_background_and_mixed_paths():
     assert len(p['notices']) == 3
     assert not p['testEligible'] and p['steps'] == []
     assert p['sourceBbox'] == pytest.approx((10,10,80,40),abs=.0001)
-    with pytest.raises(ValueError,match='unitless'): prepare(wrapped(pageWidth=''))
+    assert prepare(wrapped(pageWidth=''))['page'] == [110,70]
 
 @pytest.mark.parametrize('old,new', [
     ('M10 10H30', 'M-1 10H30'),  # actual geometry is clipped
@@ -123,3 +123,22 @@ def test_background_detection_is_rectangular_and_leading_only():
     p=prepare({'svg':s})
     assert p['closed']==1 and p['open']==2 and p['notices']
     assert not any('background' in n for n in p['notices'])
+
+
+def test_import_defaults_paper_and_places_without_user_steps():
+    p = prepare(wrapped(pageWidth='', action='import', autoPaper=True))
+    assert p['page'] == p['paper'] == [110,70]
+    assert p['error'] is None and p['scale'] == 1
+    # A manual sheet choice wins; large artwork fits proportionally and reports it.
+    p = prepare(wrapped(pageWidth='', action='import', autoPaper=False, paperWidth=40, paperHeight=30))
+    assert p['paper'] == [40,30] and p['error'] is None and p['scale'] < 1
+    assert any('Fit to paper automatically' in n for n in p['notices'])
+    assert not p['testEligible'] and not p['steps']
+
+
+def test_px_and_viewbox_only_automatic_sizes():
+    source = body()['svg']
+    p = prepare({'svg':source.replace('100mm','100px').replace('70mm','70px')})
+    assert p['page'] == pytest.approx([100*25.4/96,70*25.4/96])
+    p = prepare({'svg':source.replace(' width="100mm" height="70mm"','')})
+    assert p['page'] == [100,70]

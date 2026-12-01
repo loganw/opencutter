@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {CameoBluetooth} from './bluetooth.js';
 const $ = id => document.getElementById(id);
-let source = '', plan = null, scale = 1, version = 0, loading = false, dirty = false;
+let source = '', plan = null, scale = 1, version = 0, loading = false, dirty = false, autoPaper = true;
 const device = new CameoBluetooth(text => { $('device').textContent = text; controls(); });
 function controls() {
   $('connect').disabled = device.running || device.connecting || device.connected;
@@ -33,7 +33,7 @@ async function preview(action = 'place', original = false) {
   const requestVersion = ++version; invalidate(); loading = true; controls();
   $('error').textContent = '';
   try {
-    const body = {svg: source, scale, action};
+    const body = {svg: source, scale, action, autoPaper};
     for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) body[id] = $(id).value;
     if (original) {body.scale = 1; delete body.x; delete body.y;}
     const response = await fetch('/preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -41,6 +41,9 @@ async function preview(action = 'place', original = false) {
     if (requestVersion !== version) return;
     if (!response.ok) throw new Error(p.error);
     plan = p; scale = p.scale; dirty = false;
+    if (action === 'import' && autoPaper) {
+      $('paperWidth').value = p.paper[0].toFixed(3); $('paperHeight').value = p.paper[1].toFixed(3);
+    }
     for (const id of ['x','y']) $(id).value = p[id].toFixed(3);
     $('width').value = p.bbox[2].toFixed(3); $('height').value = p.bbox[3].toFixed(3);
     $('width').disabled = !p.sourceBbox[2]; $('height').disabled = !p.sourceBbox[3];
@@ -51,11 +54,11 @@ async function preview(action = 'place', original = false) {
     $('error').textContent = error.message;
   } finally { if (requestVersion === version) {loading = false; controls();} }
 }
-async function load(text, name) {source = text; scale = 1; $('filename').textContent = name; await preview('place', true);}
-$('file').onchange = async () => {const file = $('file').files[0]; if (!file) return; if (file.size > 2000000) {invalidate(); $('error').textContent='Choose an SVG smaller than 2 MB.'; return;} await load(await file.text(), file.name);};
+async function load(text, name, imported = false) {source = text; scale = 1; $('filename').textContent = name; if (imported) $('pageWidth').value=''; await preview(imported ? 'import' : 'place', true);}
+$('file').onchange = async () => {const file = $('file').files[0]; if (!file) return; if (file.size > 2000000) {invalidate(); $('error').textContent='Choose an SVG smaller than 2 MB.'; return;} await load(await file.text(), file.name, true);};
 $('sample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='pen'; $('paperWidth').value=100; $('paperHeight').value=70; await load(await (await fetch('/fixtures/travel.svg')).text(),'Two-stroke pen travel test.svg');};
 $('vinylSample').onclick = async () => {$('file').value=''; $('pageWidth').value='';$('mode').value='vinyl'; await load(await (await fetch('/fixtures/vinyl.svg')).text(),'Synthetic closed stencil.svg');};
-for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => preview();
+for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) $(id).oninput = () => {if (id === 'paperWidth' || id === 'paperHeight') autoPaper = false; preview();};
 for (const [id,index] of [['width',2],['height',3]]) $(id).onchange = () => {if (!plan?.sourceBbox[index]) return; scale = Number($(id).value)/plan.sourceBbox[index]; preview();};
 for (const id of ['width','height']) $(id).oninput = () => {dirty = true; $('loaded').checked=false; $('send').disabled=true;};
 $('fit').onclick = () => preview('fit'); $('center').onclick = () => preview('center'); $('original').onclick = () => preview('place', true);

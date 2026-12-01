@@ -44,9 +44,12 @@ These Plus limits/origin have not been measured on this hardware.
 - Open a plain prepared SVG with explicit paths/basic shapes and attributes. Transform groups,
   curves and physical dimensions use OpenCutter's importer. Width/height controls scale **ink
   bounds**, with aspect ratio locked; paper dimensions and SVG physical page size are separate.
-- `mm`, `cm`, `in`, `pt`, `pc` document dimensions preserve original scale. For unitless/px or
-  viewBox-only documents, explicitly enter **SVG page width in mm**. For example, a unitless
-  110 × 70 viewBox is 110 × 70 mm only after choosing page width 110 mm.
+- `mm`, `cm`, `in`, `pt`, `pc` document dimensions preserve original scale. Unitless dimensions
+  automatically default to mm (110 × 70 becomes 110 × 70 mm); explicit px uses 96 px/in.
+  ViewBox-only files default to one mm per viewBox unit. The preview reports this assumption;
+  the optional page-width override can change it. Imports initialize paper from the SVG page
+  until paper is manually set. Artwork is centered or proportionally fitted only when needed,
+  with automatic placement/scale changes reported. Import never starts a machine operation.
 - Pen mode preserves authored open strokes, direction, order, and one pass. Filled shapes
   become perimeter outlines, including implicit closing edges; they are not shaded or traced.
   An outlined stroke remains an outline; the app cannot reconstruct its centerline.
@@ -161,10 +164,10 @@ node --test browser/tests/bluetooth.test.js
 .venv/bin/python browser/tests/test_browser.py
 ```
 
-Development verification: 363 Python tests passed; 8 mocked transport tests passed; Chrome
+Development verification: 365 Python tests passed; 8 mocked transport tests passed; Chrome
 entry-point test passed, including prepared SVG upload, verified page wrappers, background
 exclusion, filled outlines, dimensions, boundaries, unitless-size and effect rejection, mocked
-read-only connect and complete two-stroke send, mobile width, and Origin rejection. Two private
-SVG exports were also checked locally through Chrome upload: 57 closed contours and 25 open
-strokes, respectively. They are not included in this repository. No real device discovery/status, physical motion, 20 mm measurement, origin alignment,
+read-only connect and complete two-stroke send, mobile width, and Origin rejection. Three private
+SVG exports were also checked through Chrome upload with no dimension or placement input:
+43 open/14 closed, 57 closed, and 25 open paths. They are not included in this repository. No real device discovery/status, physical motion, 20 mm measurement, origin alignment,
 pen lift, Bluetooth MTU behavior or physical cancellation/disconnect has been verified.
