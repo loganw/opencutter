@@ -32,6 +32,12 @@ an automatically deleted temporary directory; filenames, artwork and BLE identif
 logged or persisted. The browser sends SVG data only to this local helper. No external fonts,
 scripts or analytics are loaded. The server is an offline geometry helper, not a BLE daemon.
 
+The browser follows the upstream OpenCutter layout: an Open button and document name in the
+header, X/Y/W/H placement controls above the mat, and Page Setup / Send tabs on the right.
+The cyan theme follows system light/dark mode. Page Setup contains media/mat dimensions; Send
+contains Action, required Tool and Bluetooth. Browser-only visibility/sequence controls remain
+with the canvas. Show full cutting mat switches between the page view and complete mat.
+
 Opening, fitting, centering or changing a preview never requests or connects to Bluetooth.
 The initial paper is 100 × 70 mm; change it to the actual sheet. The default mat is the Plus
 15 × 15 in (381 × 381 mm); 12 × 12 in is also available. Paper begins at the mat grid origin.
@@ -83,6 +89,9 @@ These Plus limits/origin have not been measured on this hardware.
 - Optimization is disabled for vinyl, preserving cutting order. The fixed hardware test requires
   source order with optimization off. Any route change clears the loaded-tool confirmation;
   general sending remains gated on physical validation. Display controls never alter send data.
+
+See [the optimizer comparison](OPTIMIZATION.md) for vpype/AxiDraw/svgsort/Plottter research
+and the isolated vpype 2-opt benchmark. The application still uses its existing greedy router.
 
 ### Export compatibility
 

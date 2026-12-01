@@ -1,13 +1,81 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCutter · Print preview</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
-<body><div id="dropHint" role="status">Drop an SVG to preview</div><header><div><span class="eyebrow">OPEN CUTTER / CAMEO 4 PLUS</span><h1>Print preview</h1></div><span class="badge">Local · Bluetooth · Pen first</span></header>
-<main><aside><fieldset id="layout"><legend>01 / Prepared artwork</legend><label class="file">Open SVG · or drop it anywhere<input id="file" type="file" accept=".svg,image/svg+xml"></label><p id="filename">No artwork loaded</p><div class="row"><button id="sample">Two-stroke pen test</button><button id="vinylSample">Vinyl sample</button></div><label>SVG page width override <span>mm · optional for unitless/px files</span><input id="pageWidth" type="number" min="0.1" step="0.1" placeholder="Automatic"></label>
-<label>Mode<select id="mode"><option value="pen">Pen · strokes & outlines</option><option value="vinyl">Vinyl · closed contours / preview only</option></select></label>
-<label class="check"><input id="optimize" type="checkbox">Reduce pen-up travel</label><p class="hint">Reorders paths and may reverse open strokes. Closed outlines keep their direction. Pen mode only.</p><p id="optimization" class="hint" aria-live="polite">Source order</p>
-<h2>02 / Paper & placement</h2><label>Cutting mat<select id="mat"><option value="15x15">Cameo 4 Plus · 15 × 15 in</option><option value="12x12">12 × 12 in</option></select></label>
-<div class="row"><label>Paper width · mm<input id="paperWidth" type="number" value="100" min="1" max="381" step="0.1"></label><label>Paper height · mm<input id="paperHeight" type="number" value="70" min="1" max="381" step="0.1"></label></div>
-<div class="row"><label>Ink width · mm<input id="width" type="number" min="0" step="0.1"></label><label>Ink height · mm<input id="height" type="number" min="0" step="0.1"></label></div><p class="hint">Aspect ratio locked. Width/height describe ink bounds, not the SVG page.</p>
-<div class="row"><label>X · mm<input id="x" type="number" value="10" step="0.1"></label><label>Y · mm<input id="y" type="number" value="10" step="0.1"></label></div><div class="row"><button id="original">Original size</button><button id="fit">Fit</button><button id="center">Center</button></div></fieldset>
-<section><h2>03 / Connection & test</h2><p class="hint">Close Studio’s Cameo connection before checking Bluetooth. Connect reads status and model only.</p><div class="row"><button id="connect">Connect / read status</button><button id="disconnect" disabled>Disconnect</button></div><p id="device" role="status">Disconnected · physical compatibility unverified</p><label class="check"><input id="loaded" type="checkbox">I have loaded the 15 × 15 in mat, scrap paper and a pen in holder 1; I am ready to start this test.</label><button id="send" class="primary" disabled>Start two-stroke pen test</button><button id="cancel" class="danger" disabled>Cancel job</button><p id="gate" class="hint">General jobs and vinyl sending remain locked pending measured pen and cancel tests on this machine.</p></section></aside>
-<article><div class="preview-header"><h2>Machine paths</h2><div class="key"><span>— Ink / cut</span><span>┄ Tool-up travel</span><span>▧ Printable boundary</span></div></div><div class="preview-controls"><label>Show paths<select id="visibility"><option value="both">Both</option><option value="down">Pen down · drawing</option><option value="up">Pen up · travel</option></select></label><div class="sequence-controls"><label for="timeline">Job sequence</label><input id="timeline" type="range" min="0" max="1" step="any" value="1" disabled><div class="sequence-buttons"><button id="previousMove" disabled aria-label="Previous movement">← Previous</button><button id="nextMove" disabled aria-label="Next movement">Next →</button><button id="showAll" disabled>Show all</button></div></div></div><p id="sequenceStatus" role="status" class="hint">Load an SVG to inspect its sequence.</p><p class="hint">Scrub by distance to see drawing order and tool position. This is a preview, not elapsed machine time; setup and mat feeding are not shown.</p><div id="canvas"><svg id="preview" role="img" aria-label="Machine path preview" viewBox="-8 -8 397 397"><text x="190" y="190" text-anchor="middle">Open a prepared SVG to preview</text></svg></div><div id="error" role="alert"></div><div id="stats" aria-live="polite">Artwork stays on this Mac. No upload service.</div><p class="footnote">The orange boundary comes from the upstream Plus profile; its placement is unmeasured on this machine. No motion occurs from opening, fitting or previewing. Keep the machine’s controls within reach during the first test.</p></article></main><footer class="legal">Based on OpenCutter · © 2026 OpenCutter contributors; browser additions © 2026 Browser fork contributors.<br>Free software under <a href="/LICENSE">GPL-3.0-or-later</a>; you may redistribute it under those terms. No warranty. <a href="https://github.com/loganw/opencutter/tree/feat/browser-print-preview">Source code</a>.</footer></body></html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCutter · Browser preview</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+<div id="dropHint" role="status">Drop an SVG to preview</div>
+<header>
+  <div class="brand"><strong>OpenCutter</strong><h1>Print preview</h1></div>
+  <button id="openFile" class="pill">Open SVG</button><input id="file" type="file" accept=".svg,image/svg+xml" hidden>
+  <p id="filename">Drop an SVG anywhere</p>
+  <div class="status-pill"><span class="status-dot"></span>CAMEO 4 Plus <span id="headerStatus">· Disconnected</span></div>
+  <span class="browser-label">Browser edition</span>
+</header>
+<main>
+  <article>
+    <fieldset id="layout" class="canvas-bar top"><legend class="sr-only">Design placement</legend>
+      <label>X<input id="x" type="number" value="10" step="0.1"></label>
+      <label>Y<input id="y" type="number" value="10" step="0.1"></label>
+      <label>W<input id="width" type="number" min="0" step="0.1" aria-label="Ink width in mm"></label>
+      <label>H<input id="height" type="number" min="0" step="0.1" aria-label="Ink height in mm"></label>
+      <span class="unit-label" title="Ink dimensions; aspect ratio locked">mm · locked</span>
+      <div class="placement-buttons"><button id="original">Original size</button><button id="fit">Fit to Page</button><button id="center">Center to Page</button></div>
+    </fieldset>
+    <div class="workspace">
+      <div class="preview-controls">
+        <label>Show paths<select id="visibility"><option value="both">Both</option><option value="down">Pen down · drawing</option><option value="up">Pen up · travel</option></select></label>
+        <div class="sequence-controls"><label for="timeline">Job sequence</label><input id="timeline" type="range" min="0" max="1" step="any" value="1" disabled>
+          <div class="sequence-buttons"><button id="previousMove" disabled aria-label="Previous movement">← Previous</button><button id="nextMove" disabled aria-label="Next movement">Next →</button><button id="showAll" disabled>Show all</button></div>
+        </div>
+      </div>
+      <p id="sequenceStatus" role="status" class="hint">Load an SVG to inspect its sequence.</p>
+      <div id="canvas"><svg id="preview" role="img" aria-label="Machine path preview" viewBox="-8 -8 397 397"><text class="empty-label" x="190" y="190" text-anchor="middle">Drop an SVG here or choose Open SVG</text></svg></div>
+      <div id="error" role="alert"></div>
+    </div>
+    <div class="canvas-bar bottom">
+      <label class="check"><input id="fullMat" type="checkbox">Show full cutting mat</label>
+      <span class="key"><span>— Sketch / cut</span><span>┄ Pen-up travel</span><span>▧ Cut area</span></span>
+    </div>
+    <div class="preview-details">
+      <label class="check"><input id="optimize" type="checkbox">Reduce pen-up travel</label>
+      <p id="optimization" class="hint" aria-live="polite">Source order</p>
+      <p class="hint">Reorders pen paths and may reverse open strokes. Closed outlines keep their direction.</p>
+      <div id="stats" aria-live="polite">Artwork stays on this Mac. No upload service.</div>
+      <p class="hint">Sequence progress is distance, not machine time. Setup and mat feeding are not shown.</p>
+      <p class="footnote">The cut area uses the upstream Plus profile; its placement is unmeasured on this machine. Opening, fitting and previewing cause no motion.</p>
+    </div>
+  </article>
+  <aside>
+    <div class="tabs" role="tablist" aria-label="Machine settings">
+      <button id="pageTab" role="tab" aria-selected="true" aria-controls="pagePanel">Page Setup</button>
+      <button id="sendTab" role="tab" aria-selected="false" aria-controls="sendPanel" tabindex="-1">Send</button>
+    </div>
+    <section id="pagePanel" role="tabpanel" aria-labelledby="pageTab">
+      <fieldset id="pageSettings"><legend class="sr-only">Page Setup</legend>
+        <p class="field-label">Machine</p><div class="machine-name">CAMEO 4 Plus <span>Unverified</span></div>
+        <label>Cutting Mat<select id="mat"><option value="15x15">CAMEO Plus · 15 × 15 in</option><option value="12x12">CAMEO · 12 × 12 in</option></select></label>
+        <h2>Media Size</h2><div class="row"><label>Width · mm<input id="paperWidth" type="number" value="100" min="1" max="381" step="0.1"></label><label>Height · mm<input id="paperHeight" type="number" value="70" min="1" max="381" step="0.1"></label></div>
+        <p class="hint">Set automatically on import until you choose a media size.</p>
+        <label>SVG page width override<input id="pageWidth" type="number" min="0.1" step="0.1" placeholder="Automatic"></label><p class="hint">Optional, in mm, for unitless/px files. Design width and height stay proportional.</p>
+      </fieldset>
+    </section>
+    <section id="sendPanel" role="tabpanel" aria-labelledby="sendTab" hidden>
+      <fieldset id="jobSettings"><legend class="sr-only">Send settings</legend>
+        <label>Action<select id="mode"><option value="pen">Sketch · Pen strokes & outlines</option><option value="vinyl">Cut · Vinyl / preview only</option></select></label>
+        <p class="field-label">Tool</p><div class="tool-card"><strong id="toolName">Tool 1 · Sketch Pen</strong><span>Required tool · not verified</span></div>
+        <div class="settings-summary"><strong>Test Settings</strong><p id="toolSettings" class="hint">Force 1 · Speed 1 · 1 pass</p></div>
+      </fieldset>
+      <h2>Bluetooth</h2><p class="hint">Close Studio’s Cameo connection first. Connect reads status and model only.</p>
+      <div class="row"><button id="connect">Connect / read status</button><button id="disconnect" disabled>Disconnect</button></div>
+      <p id="device" role="status">Disconnected · physical compatibility unverified</p>
+    </section>
+    <div class="samples"><h2>Test designs</h2><div class="row"><button id="sample">Two-stroke pen test</button><button id="vinylSample">Vinyl sample</button></div></div>
+    <div class="send-footer">
+      <label class="check"><input id="loaded" type="checkbox">I have loaded the 15 × 15 in mat, scrap paper and a pen in holder 1; I am ready to start this test.</label>
+      <button id="send" class="primary" disabled>▶ Start two-stroke pen test</button><button id="cancel" class="danger" disabled>Cancel Job</button>
+      <p id="gate" class="hint">General jobs and vinyl sending remain locked pending measured pen and cancel tests on this machine.</p>
+    </div>
+  </aside>
+</main>
+<footer class="legal">Based on OpenCutter · © 2026 OpenCutter contributors; browser additions © 2026 Browser fork contributors. <a href="/LICENSE">GPL-3.0-or-later</a> · No warranty · <a href="https://github.com/loganw/opencutter/tree/feat/browser-print-preview">Source code</a>.</footer>
+</body></html>

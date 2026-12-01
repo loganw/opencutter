@@ -92,7 +92,9 @@ def main():
         expect(page.locator('#error')).to_contain_text('one SVG at a time')
         drop_file(page,'x'*2000001)
         expect(page.locator('#error')).to_contain_text('smaller than 2 MB')
-        page.locator('#file').set_input_files({'name':'picker.svg','mimeType':'image/svg+xml','buffer':fixture.encode()})
+        with page.expect_file_chooser() as chooser:
+            page.locator('#openFile').click()
+        chooser.value.set_files({'name':'picker.svg','mimeType':'image/svg+xml','buffer':fixture.encode()})
         expect(page.locator('#error')).to_be_empty()
         expect(page.locator('#filename')).to_have_text('picker.svg')
         assert page.url=='http://127.0.0.1:8765/'
@@ -105,6 +107,9 @@ def main():
         page.locator('#original').click(); expect(page.locator('#width')).to_have_value('80.000')
         assert page.evaluate('window.bleWrites.length')==0
         # Mock-only status and send through the same buttons the user will use.
+        page.locator('#sendTab').click()
+        expect(page.locator('#sendPanel')).to_be_visible()
+        expect(page.locator('#pagePanel')).to_be_hidden()
         page.locator('#connect').click()
         expect(page.locator('#device')).to_contain_text('V1.20',timeout=10000)
         assert page.evaluate('window.bleWrites')==[[27,5],[70,71,3]]
@@ -148,7 +153,15 @@ def main():
         page.locator('#timeline').fill('1')
         expect(page.locator('#sequenceStatus')).to_contain_text('Pen up')
         page.locator('#sample').click(); expect(page.locator('#stats')).to_contain_text('2 open strokes')
+        page.locator('#pageTab').click()
+        expect(page.locator('#pagePanel')).to_be_visible()
+        page.locator('#fullMat').check()
+        assert float(page.locator('#preview').get_attribute('viewBox').split()[2]) > 381
+        page.locator('#fullMat').uncheck()
         page.screenshot(path='/tmp/opencutter-browser-preview.png',full_page=True)
+        page.emulate_media(color_scheme='dark')
+        page.screenshot(path='/tmp/opencutter-browser-dark.png',full_page=True)
+        page.emulate_media(color_scheme='light')
         page.set_viewport_size({'width':390,'height':844})
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert not errors,errors

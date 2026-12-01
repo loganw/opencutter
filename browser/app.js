@@ -9,7 +9,11 @@ function controls() {
   $('connect').disabled = device.running || device.connecting || device.connected;
   $('disconnect').disabled = !device.connected || device.running;
   $('cancel').disabled = !device.running;
-  $('layout').disabled = device.running;
+  for (const id of ['layout','pageSettings','jobSettings','openFile','file','sample','vinylSample']) $(id).disabled = device.running;
+  $('headerStatus').textContent = device.running ? '· Running test' : device.connecting ? '· Connecting' : device.connected ? '· Connected' : '· Disconnected';
+  document.querySelector('.status-pill').classList.toggle('connected',device.connected);
+  $('toolName').textContent = $('mode').value === 'pen' ? 'Tool 1 · Sketch Pen' : 'Tool 1 · Manual blade';
+  $('toolSettings').textContent = $('mode').value === 'pen' ? 'Force 1 · Speed 1 · 1 pass' : 'Force 5 · Speed 1 · preview only';
   $('optimize').disabled = device.running || $('mode').value !== 'pen';
   for (const id of ['timeline','previousMove','nextMove','showAll']) $(id).disabled = !plan || loading || dirty;
   $('previousMove').disabled ||= Number($('timeline').value)<=0;
@@ -25,14 +29,23 @@ function svgNode(name, attributes) {
 function drawPreview(p) {
   const svg = $('preview'); svg.replaceChildren();
   const rect = (box, cls) => svgNode('rect', {x:box[0], y:box[1], width:box[2], height:box[3], class:cls});
-  svg.append(rect([0,0,...p.mat], 'mat'), rect([0,0,...p.paper], 'paper'));
+  const defs = svgNode('defs',{}), pattern=svgNode('pattern',{id:'mat-grid',width:10,height:10,patternUnits:'userSpaceOnUse'});
+  pattern.append(svgNode('path',{d:'M10 0H0V10',fill:'none',stroke:'#cfd3d9','stroke-width':.15}));
+  defs.append(pattern);svg.append(defs,rect([0,0,...p.mat],'mat'),rect([0,0,...p.mat],'mat-grid'),rect([0,0,...p.paper],'paper'));
+  const extent = $('fullMat').checked ? p.mat : p.paper;
+  const rulerText=(x,y,text,anchor='middle')=>{const el=svgNode('text',{x,y,'text-anchor':anchor});el.textContent=text;svg.append(el);};
+  const tick=extent[0]>200 ? 25 : 10;
+  for(let x=0;x<=extent[0];x+=tick) rulerText(x,-2,x);
+  for(let y=tick;y<=extent[1];y+=tick) rulerText(-2,y,y,'end');
+  rulerText(extent[0]/2,-7,'↑ Feeds into machine · mm');
+  svg.append(rect(p.bbox,'design-bounds'));
   const [x0,y0,x1,y1] = p.boundary;
   svg.append(rect([x0,y0,x1-x0,y1-y0], 'boundary'));
   const state = frame(timeline, Number($('timeline').value));
   const view = $('visibility').value;
   for (const move of state.visible) {
     if (view !== 'both' && view !== move.kind) continue;
-    const cls = move.kind === 'up' ? 'travel' : (p.error ? 'ink invalid' : 'ink');
+    const cls = move.kind === 'up' ? 'travel' : (p.error ? 'ink invalid' : p.mode==='vinyl' ? 'ink cut' : 'ink');
     svg.append(svgNode('polyline',{points:move.points.map(p=>p.join(',')).join(' '),class:cls+(move.start===state.move?.start ? ' active-move' : '')}));
   }
   svg.append(svgNode('circle',{cx:state.point[0],cy:state.point[1],r:.8,class:'tool-position '+(state.move?.kind || 'up')}));
@@ -44,7 +57,7 @@ function drawPreview(p) {
   $('previousMove').disabled = !plan || Number($('timeline').value)<=0;
   $('nextMove').disabled = !plan || state.complete;
   // Frame the paper plus origin for useful detail, while still showing nearby mat context.
-  svg.setAttribute('viewBox', `-8 -8 ${Math.max(p.paper[0]+16, 40)} ${Math.max(p.paper[1]+16, 40)}`);
+  svg.setAttribute('viewBox', `-9 -12 ${Math.max(extent[0]+18, 40)} ${Math.max(extent[1]+20, 40)}`);
 }
 function render(p) {
   timeline = sequence(p); $('timeline').max = timeline.total; $('timeline').value = timeline.total;
@@ -94,6 +107,7 @@ async function importFiles(files) {
     await load(text, file.name, true);
   } catch { if (readVersion === fileReadVersion) $('error').textContent='Could not read this SVG. Try opening it again.'; }
 }
+$('openFile').onclick = () => $('file').click();
 $('file').onchange = () => {const files = [...$('file').files]; $('file').value=''; if(files.length) void importFiles(files);};
 function resetDrop() {dragDepth=0; document.body.classList.remove('file-dragging');}
 const isFileDrag = event => [...(event.dataTransfer?.types || [])].includes('Files');
@@ -125,6 +139,14 @@ for (const id of ['pageWidth','paperWidth','paperHeight','mode','mat','x','y']) 
 for (const [id,index] of [['width',2],['height',3]]) $(id).onchange = () => {if (!plan?.sourceBbox[index]) return; scale = Number($(id).value)/plan.sourceBbox[index]; preview();};
 for (const id of ['width','height']) $(id).oninput = () => {dirty = true; $('loaded').checked=false; $('send').disabled=true;};
 $('optimize').onchange = () => preview();
+$('fullMat').oninput = () => {if(plan && timeline) drawPreview(plan);};
+function selectPanel(name) {
+  for (const panel of ['page','send']) {const active=panel===name; $(panel+'Panel').hidden=!active; $(panel+'Tab').setAttribute('aria-selected',String(active)); $(panel+'Tab').tabIndex=active ? 0 : -1;}
+}
+for (const name of ['page','send']) {
+  $(name+'Tab').onclick=()=>selectPanel(name);
+  $(name+'Tab').onkeydown=event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'page':event.key==='End'?'send':name==='page'?'send':'page';selectPanel(next);$(next+'Tab').focus();}};
+}
 $('visibility').oninput = () => {if(plan && timeline) drawPreview(plan);};
 $('timeline').oninput = () => {if(plan && timeline) drawPreview(plan);};
 $('showAll').onclick = () => {if(plan && timeline){$('timeline').value=timeline.total;drawPreview(plan);}};
